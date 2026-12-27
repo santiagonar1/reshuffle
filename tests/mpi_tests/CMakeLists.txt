@@ -1,5 +1,5 @@
 find_package(GTest REQUIRED)
-find_package(MPI REQUIRED)
+find_package(MPI REQUIRED MODULE)
 
 include(GoogleTest)
 
