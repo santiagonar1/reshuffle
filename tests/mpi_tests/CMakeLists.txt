@@ -3,6 +3,27 @@ find_package(MPI REQUIRED MODULE)
 
 include(GoogleTest)
 
+# mpiexec flags that allow starting more ranks than there are cores, e.g., the 6-rank test on a 4-core CI runner. Only
+# Open MPI needs them (it refuses to oversubscribe by default); MPICH-based implementations oversubscribe by default.
+# The implementation is detected from `mpiexec --version` (Open MPI 5 reports "Open MPI", Open MPI 4 "OpenRTE").
+# Override with -DRESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS="<flags>" (a ;-separated list), or set it empty for no flags
+if (NOT DEFINED RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS)
+    execute_process(
+            COMMAND ${MPIEXEC_EXECUTABLE} --version
+            OUTPUT_VARIABLE reshuffle_mpiexec_version
+            ERROR_VARIABLE reshuffle_mpiexec_version
+            RESULT_VARIABLE reshuffle_mpiexec_result
+    )
+    if (reshuffle_mpiexec_version MATCHES "Open MPI|OpenRTE")
+        set(reshuffle_oversubscribe_default "--map-by;:OVERSUBSCRIBE")
+    else ()
+        set(reshuffle_oversubscribe_default "")
+    endif ()
+    set(RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS "${reshuffle_oversubscribe_default}" CACHE STRING
+            "mpiexec flags that allow more ranks than cores in the MPI tests (default: detected for Open MPI)")
+endif ()
+message(STATUS "MPI tests: oversubscribe flags for mpiexec: '${RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS}'")
+
 function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
     set(TEST_NAME "${TEST_BASENAME}.${NUM_CORES}cores")
     # create an executable in which the tests will be stored
@@ -21,9 +42,10 @@ function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
             GTest::gtest
     )
 
-    set(MPIEXEC_OVERSUBSCRIBE_FLAGS "--map-by" ":OVERSUBSCRIBE")
     set(MPI_LAUNCHER_COMMAND
-            ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${NUM_CORES} ${MPIEXEC_PREFLAGS} ${MPIEXEC_OVERSUBSCRIBE_FLAGS})
+            ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} ${NUM_CORES} ${MPIEXEC_PREFLAGS}
+            ${RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS}
+    )
 
     # Fix taken from: https://gist.github.com/scivision/27a35a3ae69ea59959ac0693447d0764
     if (CMAKE_VERSION VERSION_GREATER_EQUAL 3.29)
