@@ -140,22 +140,18 @@ indicate where to install the library, and `-DRESHUFFLE_BUILD_TESTS=OFF -DRESHUF
 
 ### Docker
 
-You can use the `Dockerfile` provided by us to create an image in which to build and run the code. So first, build
-the image:
+If you prefer to build and run the code in a container, take a look at our
+[dockerfiles](https://github.com/santiagonar1/dockerfiles) repository, which contains an up-to-date image with all
+the requirements.
+
+Inside the container, the Linux presets work as usual. Note that since the image uses OpenMPI, we need to allow the
+execution of MPI code as root in order to successfully run the tests. This is done with `--allow-run-as-root`, set via
+the `MPIEXEC_PREFLAGS` variable:
 
 ```shell
-docker build -t reshuffle .
-```
-
-Then you can start it and compile/run the code. Note that since the image uses OpenMPI, we need to allow the execution
-of MPI code as root in order to successfully compile the tests. This is done with the `--allow-run-as-root`, set via
-the `MPIEXEC_PREFLAGS` variable.
-
-```shell
-docker run --rm -it -v .:/reshuffle reshuffle bash
-mkdir /reshuffle/build && cd /reshuffle/build
-cmake -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=conan_provider.cmake -DMPIEXEC_PREFLAGS=--allow-run-as-root ..
-make
+cmake --preset linux-gcc-debug -DMPIEXEC_PREFLAGS=--allow-run-as-root
+cmake --build --preset linux-gcc-debug
+ctest --preset linux-gcc-debug
 ```
 
 ## Usage
