@@ -1,21 +1,25 @@
-# note that it is not CMAKE_INSTALL_PREFIX we are checking here
-if (DEFINED CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    message(
-            STATUS
-            "CMAKE_INSTALL_PREFIX is not set\n"
-            "Default value: ${CMAKE_INSTALL_PREFIX}\n"
-            "Will set it to ${CMAKE_SOURCE_DIR}/install"
-    )
-    set(CMAKE_INSTALL_PREFIX
-            "${CMAKE_SOURCE_DIR}/install"
-            CACHE PATH "Where the library will be installed to" FORCE
-    )
-else ()
-    message(
-            STATUS
-            "CMAKE_INSTALL_PREFIX was already set\n"
-            "Current value: ${CMAKE_INSTALL_PREFIX}"
-    )
+# Default the install prefix to <reshuffle>/install, but only when reshuffle is built on its own: as part of another
+# project, the install prefix belongs to that project and must not be changed.
+# Note that it is not CMAKE_INSTALL_PREFIX we are checking here
+if (PROJECT_IS_TOP_LEVEL)
+    if (DEFINED CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+        message(
+                STATUS
+                "CMAKE_INSTALL_PREFIX is not set\n"
+                "Default value: ${CMAKE_INSTALL_PREFIX}\n"
+                "Will set it to ${PROJECT_SOURCE_DIR}/install"
+        )
+        set(CMAKE_INSTALL_PREFIX
+                "${PROJECT_SOURCE_DIR}/install"
+                CACHE PATH "Where the library will be installed to" FORCE
+        )
+    else ()
+        message(
+                STATUS
+                "CMAKE_INSTALL_PREFIX was already set\n"
+                "Current value: ${CMAKE_INSTALL_PREFIX}"
+        )
+    endif ()
 endif ()
 
 # note that ${public_headers} has to be in quotes

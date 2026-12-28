@@ -32,14 +32,12 @@ find_package(zpp_bits REQUIRED)
 
 message(STATUS "Found MPI_CXX_COMPILER: ${MPI_CXX_COMPILER}")
 
-option(RESHUFFLE_BUILD_TESTS "Build tests" ON)
-option(RESHUFFLE_BUILD_DEMOS "Build demos" ON)
-option(RESHUFFLE_BUILD_BENCHMARKS "Build benchmarks" ON)
 # Tests, demos, benchmarks and install rules default to ON only when reshuffle is built on its own, and to OFF when it is
 # part of another project (e.g., via add_subdirectory or FetchContent)
 option(RESHUFFLE_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_BUILD_DEMOS "Build demos" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_BUILD_BENCHMARKS "Build benchmarks" ${PROJECT_IS_TOP_LEVEL})
+option(RESHUFFLE_INSTALL "Generate install rules for reshuffle" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_BUILD_DYN_PROC_DEMO "Turn on compilation Dyn Proc Demo. Requires special OpenMPI" OFF)
 option(RESHUFFLE_TEST_SCALAPACK "Build examples and benchmarks of ScaLAPACK" OFF)
 option(RESHUFFLE_TEST_COSTA "Build examples and benchmarks of the COSTA library" OFF)
@@ -123,4 +121,6 @@ else ()
 endif ()
 
 
-include(Install)
+if (RESHUFFLE_INSTALL)
+    include(Install)
+endif ()
