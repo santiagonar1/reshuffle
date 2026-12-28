@@ -20,11 +20,56 @@ features of the language:
 
 - Clang-21/gcc-15 or newer.
 - [Conan 2](https://docs.conan.io/2/installation.html).
+- [Ninja](https://ninja-build.org/) (if you use our CMake presets).
 - ScaLAPACK (if you want to compile the benchmark).
 - [COSTA](https://github.com/eth-cscs/COSTA) 2.3.3 (if you want to compile its benchmark). It is downloaded
   automatically, or see [COSTA](./docs/costa.md) to use a local copy.
 
 ### Build
+
+#### With CMake presets
+
+The easiest way is to use our [CMake presets](CMakePresets.json), which take care of the compiler, of installing the
+dependencies with Conan, and of the build type. To configure, build and run the tests in one go:
+
+```shell
+cmake --workflow --preset mac-llvm-debug
+```
+
+Each preset uses its own build folder, `build/<preset>`. The available presets (only those for your platform are
+listed by `cmake --list-presets`) are:
+
+| Preset                                       | Platform and compiler                   |
+|----------------------------------------------|-----------------------------------------|
+| `mac-llvm-debug`, `mac-llvm-release`         | macOS, Homebrew's LLVM (see below)      |
+| `linux-gcc-debug`, `linux-gcc-release`       | Linux, GCC                              |
+| `linux-clang-debug`, `linux-clang-release`   | Linux, Clang with libc++                |
+| `mac-llvm-install`, `linux-gcc-install`, ... | Library only, to install it (see below) |
+
+You can also run the steps separately, e.g., `cmake --preset mac-llvm-debug`, then
+`cmake --build --preset mac-llvm-debug`, and `ctest --preset mac-llvm-debug`. IDEs like CLion and VS Code pick up the
+presets automatically.
+
+For settings that only apply to your machine (e.g., the location of MPI or of [COSTA](./docs/costa.md)), create a
+`CMakeUserPresets.json` next to `CMakePresets.json`. It is ignored by git, and its presets can extend ours:
+
+```json
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "my-debug",
+      "inherits": "mac-llvm-debug",
+      "cacheVariables": {
+        "RESHUFFLE_TEST_COSTA": "ON",
+        "CMAKE_PREFIX_PATH": "/path/to/costa/installation"
+      }
+    }
+  ]
+}
+```
+
+#### Without presets
 
 We use [conan](https://conan.io/) as package manager. Thus, in order to correctly install all the dependencies
 required by the library, you need to specify a `conan_provider.cmake` file. We include one in our project, so
@@ -60,6 +105,13 @@ The previous steps are enough to play with the demos and check that dependencies
 you want to use `reshuffle` with an external project, you will need to install it. If your project is a CMake project,
 we suggest you take a look at our [Simple reshuffle app](https://github.com/santiagonar1/simple-reshuffle-app) project,
 where we showcase how to easily install `reshuffle` in an external project.
+
+With the CMake presets, the `*-install` presets build only the library (in Release) and install it in the `install`
+folder of this repository:
+
+```shell
+cmake --workflow --preset mac-llvm-install
+```
 
 You can also manually install `reshuffle` in your system. For this, use the `-DCMAKE_INSTALL_PREFIX` at configuration
 time to indicate where to install the library. After this, simply run `make install` (or `ninja install` if you are

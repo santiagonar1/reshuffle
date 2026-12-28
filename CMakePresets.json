@@ -1,0 +1,408 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "description": "Shared settings: Ninja, one build folder per preset, and dependencies installed with Conan",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_PROJECT_TOP_LEVEL_INCLUDES": "${sourceDir}/conan_provider.cmake"
+      }
+    },
+    {
+      "name": "mac-llvm",
+      "hidden": true,
+      "inherits": "base",
+      "description": "macOS with Homebrew's LLVM (clang and libc++)",
+      "toolchainFile": "${sourceDir}/cmake/MacBrewLLVMToolchain.cmake",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
+    },
+    {
+      "name": "linux-gcc",
+      "hidden": true,
+      "inherits": "base",
+      "description": "Linux with GCC (as in the gcc CI workflow)",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "hidden": true,
+      "inherits": "base",
+      "description": "Linux with Clang and libc++ (as in the clang CI workflow)",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      },
+      "environment": {
+        "CXXFLAGS": "-stdlib=libc++",
+        "LDFLAGS": "-stdlib=libc++"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    },
+    {
+      "name": "debug",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "install",
+      "hidden": true,
+      "description": "Only the library, in Release, to be installed in <source>/install",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "RESHUFFLE_BUILD_TESTS": "OFF",
+        "RESHUFFLE_BUILD_DEMOS": "OFF",
+        "RESHUFFLE_BUILD_BENCHMARKS": "OFF",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/install"
+      }
+    },
+    {
+      "name": "mac-llvm-debug",
+      "displayName": "macOS LLVM Debug",
+      "inherits": [
+        "mac-llvm",
+        "debug"
+      ]
+    },
+    {
+      "name": "mac-llvm-release",
+      "displayName": "macOS LLVM Release",
+      "inherits": [
+        "mac-llvm",
+        "release"
+      ]
+    },
+    {
+      "name": "mac-llvm-install",
+      "displayName": "macOS LLVM Install (library only, Release)",
+      "inherits": [
+        "mac-llvm",
+        "install"
+      ]
+    },
+    {
+      "name": "linux-gcc-debug",
+      "displayName": "Linux GCC Debug",
+      "inherits": [
+        "linux-gcc",
+        "debug"
+      ]
+    },
+    {
+      "name": "linux-gcc-release",
+      "displayName": "Linux GCC Release",
+      "inherits": [
+        "linux-gcc",
+        "release"
+      ]
+    },
+    {
+      "name": "linux-gcc-install",
+      "displayName": "Linux GCC Install (library only, Release)",
+      "inherits": [
+        "linux-gcc",
+        "install"
+      ]
+    },
+    {
+      "name": "linux-clang-debug",
+      "displayName": "Linux Clang Debug",
+      "inherits": [
+        "linux-clang",
+        "debug"
+      ]
+    },
+    {
+      "name": "linux-clang-release",
+      "displayName": "Linux Clang Release",
+      "inherits": [
+        "linux-clang",
+        "release"
+      ]
+    },
+    {
+      "name": "linux-clang-install",
+      "displayName": "Linux Clang Install (library only, Release)",
+      "inherits": [
+        "linux-clang",
+        "install"
+      ]
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "install",
+      "hidden": true,
+      "description": "Builds the library and installs it",
+      "targets": [
+        "install"
+      ]
+    },
+    {
+      "name": "mac-llvm-debug",
+      "configurePreset": "mac-llvm-debug"
+    },
+    {
+      "name": "mac-llvm-release",
+      "configurePreset": "mac-llvm-release"
+    },
+    {
+      "name": "mac-llvm-install",
+      "configurePreset": "mac-llvm-install",
+      "inherits": "install"
+    },
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug"
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release"
+    },
+    {
+      "name": "linux-gcc-install",
+      "configurePreset": "linux-gcc-install",
+      "inherits": "install"
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release"
+    },
+    {
+      "name": "linux-clang-install",
+      "configurePreset": "linux-clang-install",
+      "inherits": "install"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test",
+      "hidden": true,
+      "description": "Same settings as in CI",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 5
+      }
+    },
+    {
+      "name": "mac-llvm-debug",
+      "configurePreset": "mac-llvm-debug",
+      "inherits": "test"
+    },
+    {
+      "name": "mac-llvm-release",
+      "configurePreset": "mac-llvm-release",
+      "inherits": "test"
+    },
+    {
+      "name": "linux-gcc-debug",
+      "configurePreset": "linux-gcc-debug",
+      "inherits": "test"
+    },
+    {
+      "name": "linux-gcc-release",
+      "configurePreset": "linux-gcc-release",
+      "inherits": "test"
+    },
+    {
+      "name": "linux-clang-debug",
+      "configurePreset": "linux-clang-debug",
+      "inherits": "test"
+    },
+    {
+      "name": "linux-clang-release",
+      "configurePreset": "linux-clang-release",
+      "inherits": "test"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "mac-llvm-debug",
+      "displayName": "macOS LLVM Debug: configure, build and test",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "mac-llvm-debug"
+        },
+        {
+          "type": "build",
+          "name": "mac-llvm-debug"
+        },
+        {
+          "type": "test",
+          "name": "mac-llvm-debug"
+        }
+      ]
+    },
+    {
+      "name": "mac-llvm-release",
+      "displayName": "macOS LLVM Release: configure, build and test",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "mac-llvm-release"
+        },
+        {
+          "type": "build",
+          "name": "mac-llvm-release"
+        },
+        {
+          "type": "test",
+          "name": "mac-llvm-release"
+        }
+      ]
+    },
+    {
+      "name": "mac-llvm-install",
+      "displayName": "macOS LLVM: build and install the library",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "mac-llvm-install"
+        },
+        {
+          "type": "build",
+          "name": "mac-llvm-install"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-debug",
+      "displayName": "Linux GCC Debug: configure, build and test",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-debug"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-debug"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-release",
+      "displayName": "Linux GCC Release: configure, build and test",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-release"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-release"
+        },
+        {
+          "type": "test",
+          "name": "linux-gcc-release"
+        }
+      ]
+    },
+    {
+      "name": "linux-gcc-install",
+      "displayName": "Linux GCC: build and install the library",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-gcc-install"
+        },
+        {
+          "type": "build",
+          "name": "linux-gcc-install"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-debug",
+      "displayName": "Linux Clang Debug: configure, build and test",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-debug"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-debug"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-debug"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-release",
+      "displayName": "Linux Clang Release: configure, build and test",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-release"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-release"
+        },
+        {
+          "type": "test",
+          "name": "linux-clang-release"
+        }
+      ]
+    },
+    {
+      "name": "linux-clang-install",
+      "displayName": "Linux Clang: build and install the library",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "linux-clang-install"
+        },
+        {
+          "type": "build",
+          "name": "linux-clang-install"
+        }
+      ]
+    }
+  ]
+}
