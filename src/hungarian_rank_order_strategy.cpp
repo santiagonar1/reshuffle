@@ -16,8 +16,8 @@ namespace reshuffle::internal {
 
         const int dummy_weight = max_val + 1;
         std::vector<std::vector<int>> a(n + 1, std::vector<int>(n + 1, dummy_weight));
-        for (auto i = 1; i <= rows; ++i) {
-            for (auto j = 1; j <= cols; ++j) {
+        for (std::size_t i = 1; i <= rows; ++i) {
+            for (std::size_t j = 1; j <= cols; ++j) {
                 const int weight = matrix[i - 1][j - 1];
                 a[i][j] = max_val - weight;
             }
@@ -31,8 +31,8 @@ namespace reshuffle::internal {
         std::vector<int> u(n + 1, 0), v(n + 1, 0);
         std::vector<int> p(n + 1, 0), way(n + 1, 0);
 
-        for (auto i = 1; i <= n; ++i) {
-            p[0] = i;
+        for (std::size_t i = 1; i <= n; ++i) {
+            p[0] = static_cast<int>(i);
             int j0 = 0;
             std::vector<int> minv(n + 1, high_weight);
             std::vector<bool> used(n + 1, false);
@@ -41,7 +41,7 @@ namespace reshuffle::internal {
                 used[j0] = true;
                 const int i0 = p[j0];
                 int delta = high_weight, j1 = 0;
-                for (auto j = 1; j <= n; ++j) {
+                for (std::size_t j = 1; j <= n; ++j) {
                     if (used[j]) continue;
                     const int cur = a[i0][j] - u[i0] - v[j];
                     if (cur < minv[j]) {
@@ -50,10 +50,10 @@ namespace reshuffle::internal {
                     }
                     if (minv[j] < delta) {
                         delta = minv[j];
-                        j1 = j;
+                        j1 = static_cast<int>(j);
                     }
                 }
-                for (auto j = 0; j <= n; ++j) {
+                for (std::size_t j = 0; j <= n; ++j) {
                     if (used[j]) {
                         u[p[j]] += delta;
                         v[j] -= delta;
@@ -75,13 +75,13 @@ namespace reshuffle::internal {
         std::vector<RankId> permutation(cols, -1);
         std::vector<bool> col_used(cols, false);
 
-        for (auto j = 1; j <= n; ++j) {
+        for (std::size_t j = 1; j <= n; ++j) {
             const int i = p[j];
             const bool real_row = (i >= 1) && (static_cast<std::size_t>(i) <= rows);
-            const bool real_col = static_cast<std::size_t>(j) <= cols;
+            const bool real_col = j <= cols;
             if (real_row && real_col) {
                 const auto row_idx = static_cast<std::size_t>(i - 1);
-                const auto col_idx = static_cast<std::size_t>(j - 1);
+                const auto col_idx = j - 1;
                 if (row_idx < rows && col_idx < cols && row_idx < cols) {
                     permutation[row_idx] = static_cast<RankId>(col_idx);
                     col_used[col_idx] = true;
@@ -91,11 +91,11 @@ namespace reshuffle::internal {
 
         // filling up unused cols in a stable manner
         auto fill_pos = std::min(rows, cols);
-        for (auto c = 0; c < cols; ++c) {
+        for (std::size_t c = 0; c < cols; ++c) {
             if (!col_used[c]) {
                 while (fill_pos < cols && permutation[fill_pos] != -1) { ++fill_pos; }
                 if (fill_pos < cols) {
-                    permutation[fill_pos] = c;
+                    permutation[fill_pos] = static_cast<RankId>(c);
                     col_used[c] = true;
                 }
             }

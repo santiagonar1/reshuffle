@@ -3,6 +3,7 @@
 #include <absl/flags/usage.h>
 #include <expected>
 #include <mpi.h>
+#include <utility>
 
 #include <reshuffle/reshuffle.hpp>
 
@@ -184,7 +185,7 @@ auto get_comm(const unsigned int num_ranks, const MPI_Comm base_comm)
     if (base_comm == MPI_COMM_NULL) { return std::unexpected(GetCommError::INVALID_COMM); }
 
     if (const auto available_ranks = reshuffle::mpi::get_num_ranks(base_comm).value();
-        num_ranks > available_ranks) {
+        std::cmp_greater(num_ranks, available_ranks)) {
         return std::unexpected(GetCommError::INVALID_NUM_RANKS);
     }
 
