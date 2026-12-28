@@ -10,8 +10,7 @@ endif ()
 
 set(namespace "${PROJECT_NAME}")
 
-# Defines CMAKE_INSTALL_INCLUDEDIR, CMAKE_INSTALL_LIBDIR, ... Must come before they are used, e.g., in the
-# target_include_directories of the library below
+# Defines CMAKE_INSTALL_INCLUDEDIR, CMAKE_INSTALL_LIBDIR, ... Included early so that they are available everywhere
 include(GNUInstallDirs)
 
 # Where to find our CMake modules. Needs to be called before any add_subdirectory for them to have access to the variable
@@ -63,7 +62,7 @@ file(GLOB SOURCES
         src/*.cpp
 )
 
-file(GLOB MY_PUBLIC_HEADERS
+file(GLOB PUBLIC_HEADERS
         include/reshuffle/*.hpp
 )
 
@@ -72,8 +71,15 @@ add_library(${namespace}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
 
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_23)
 
+# The public headers form a file set: BASE_DIRS puts include/ on the include path of the library and its users (in the
+# build tree and, once installed, in the install tree), and install(TARGETS ... FILE_SET HEADERS) installs them keeping
+# their layout relative to it, i.e., <prefix>/include/reshuffle/*.hpp
 target_sources(${PROJECT_NAME}
         PRIVATE ${SOURCES}
+        PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/include
+        FILES ${PUBLIC_HEADERS}
 )
 
 target_link_libraries(${PROJECT_NAME}
@@ -87,16 +93,11 @@ if (RESHUFFLE_PROFILING)
             PUBLIC Tracy::TracyClient)
 endif ()
 
-# See: https://decovar.dev/blog/2021/03/08/cmake-cpp-library/#include-directories
+# The public include directory comes from the HEADERS file set above
 target_include_directories(${PROJECT_NAME}
         PRIVATE
         # where the library itself will look for its internal headers
         ${CMAKE_CURRENT_SOURCE_DIR}/src
-        PUBLIC
-        # where top-level project will look for the library's public headers
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-        # where external projects will look for the library's public headers
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
 if (RESHUFFLE_BUILD_DEMOS)

@@ -22,9 +22,6 @@ if (PROJECT_IS_TOP_LEVEL)
     endif ()
 endif ()
 
-# note that ${public_headers} has to be in quotes
-set_target_properties(${PROJECT_NAME} PROPERTIES PUBLIC_HEADER "${MY_PUBLIC_HEADERS}")
-
 # install the target and create export-set
 install(TARGETS ${PROJECT_NAME}
         EXPORT "${PROJECT_NAME}Targets"
@@ -32,9 +29,9 @@ install(TARGETS ${PROJECT_NAME}
         #RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # bin
         #LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} # lib
         #ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} # lib
-        # except for public headers, as we want them to be inside a library folder
-        PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME} # include/SomeLibrary
-        # The include directory of consumers is set by $<INSTALL_INTERFACE:...> in target_include_directories
+        # public headers keep their layout relative to the file set's base directory: include/reshuffle/*.hpp.
+        # This destination is also what consumers get as include directory
+        FILE_SET HEADERS DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
 
 # Where the CMake package files (config, version and targets) are installed, following the usual
