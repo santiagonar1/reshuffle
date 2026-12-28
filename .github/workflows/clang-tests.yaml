@@ -49,16 +49,16 @@ jobs:
         run: |
           conan profile detect --name=default
 
-      - name: Set cpp version Conan profile
+      - name: Set libc++ in Conan profile
         run: |
-          sed -i.bak -E 's|^(compiler\.cppstd\s*=\s*).*$|\1gnu20|' ~/.conan2/profiles/default || echo -e "[settings]\ncompiler.cppstd=gnu20" >> ~/.conan2/profiles/default
           sed -i.bak -E 's/^(compiler\.libcxx\s*=\s*)libstdc\+\+11/\1libc++/' ~/.conan2/profiles/default
 
       - name: Check Conan profile
         run: cat ~/.conan2/profiles/default
 
-      # The key changes whenever the binaries would: a different OS image, Conan profile (compiler, libc++, cppstd)
-      # or set of requirements. The profile lives outside the workspace, so hashFiles() cannot read it.
+      # The key changes whenever the binaries would: a different OS image, Conan profile (compiler, libc++), presets
+      # (C++ standard, compiler flags) or set of requirements. The profile lives outside the workspace, so hashFiles()
+      # cannot read it.
       # MPI is not a Conan dependency, so the key leaves it out and all matrix entries share one cache. When both build
       # it at the same time, only the first save succeeds; the other only logs a warning.
       - name: Compute Conan cache key
@@ -66,7 +66,7 @@ jobs:
         run: |
           profile_hash=$(sha256sum ~/.conan2/profiles/default | cut -c1-16)
           echo "prefix=conan-${ImageOS}-clang21-${profile_hash}-" >> "$GITHUB_OUTPUT"
-          echo "key=conan-${ImageOS}-clang21-${profile_hash}-${{ hashFiles('conanfile.py') }}" >> "$GITHUB_OUTPUT"
+          echo "key=conan-${ImageOS}-clang21-${profile_hash}-${{ hashFiles('conanfile.py', 'CMakePresets.json') }}" >> "$GITHUB_OUTPUT"
 
       # On an exact miss, restore the closest older cache for the same profile, so that only changed packages are built
       - name: Restore Conan packages

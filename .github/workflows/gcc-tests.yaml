@@ -33,10 +33,6 @@ jobs:
         run: |
           conan profile detect --name=default
 
-      - name: Set cpp version Conan profile
-        run: |
-          sed -i.bak -E 's|^(compiler\.cppstd\s*=\s*).*$|\1gnu20|' ~/.conan2/profiles/default || echo -e "[settings]\ncompiler.cppstd=gnu20" >> ~/.conan2/profiles/default
-
       - name: Check Conan profile
         run: cat ~/.conan2/profiles/default
 
