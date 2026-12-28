@@ -70,7 +70,7 @@ namespace reshuffle {
             if (local_values.empty()) { return Dimensions<N>{}; }
 
             auto dimensions = Dimensions<N>{};
-            for (int i = 0; i < N; ++i) { dimensions[i] = local_values.extent(i); }
+            for (std::size_t i = 0; i < N; ++i) { dimensions[i] = local_values.extent(i); }
 
             return dimensions;
         }

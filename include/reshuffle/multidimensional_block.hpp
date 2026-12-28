@@ -66,7 +66,7 @@ namespace reshuffle {
                 -> Coordinates<N> {
             PROFILE_SCOPE_NAMED("get_owner_coordinates");
             auto owner_coordinates = Coordinates<N>{};
-            for (int i = 0; i < N; ++i) {
+            for (std::size_t i = 0; i < N; ++i) {
                 owner_coordinates[i] = multidimensional_block[i].get_owner();
             }
             return owner_coordinates;
@@ -76,7 +76,7 @@ namespace reshuffle {
         auto get_num_elements(const MultidimensionalBlock<N> &multidimensional_block) -> int {
             PROFILE_SCOPE_NAMED("get_num_elements");
             auto num_elements = 1;
-            for (int i = 0; i < N; ++i) {
+            for (std::size_t i = 0; i < N; ++i) {
                 num_elements *= multidimensional_block[i].get_num_elements();
             }
             return num_elements;
@@ -140,7 +140,7 @@ namespace reshuffle {
 
             auto dimensions = Dimensions<N>{};
 
-            for (int dim = 0; dim < N; ++dim) {
+            for (std::size_t dim = 0; dim < N; ++dim) {
                 dimensions[dim] = multidimensional_block[dim].get_num_elements();
             }
 
@@ -155,7 +155,7 @@ namespace reshuffle {
 
             const auto unidimensional_blocks = to_unidimensional_blocks(blocks);
 
-            for (int dim = 0; dim < N; ++dim) {
+            for (std::size_t dim = 0; dim < N; ++dim) {
                 dimensions[dim] = get_dimensions(unidimensional_blocks[dim]);
             }
 
@@ -168,7 +168,7 @@ namespace reshuffle {
             auto unidimensional_blocks = std::array<std::vector<Block>, N>{};
 
             for (const auto &multidimensional_block: blocks) {
-                for (int dim = 0; dim < N; ++dim) {
+                for (std::size_t dim = 0; dim < N; ++dim) {
                     unidimensional_blocks[dim].emplace_back(multidimensional_block[dim]);
                 }
             }
@@ -184,7 +184,9 @@ namespace reshuffle {
         auto build_multidimensional_block(const MultidimensionalInterval<N> &interval,
                                           const Coordinates<N> &owner) -> MultidimensionalBlock<N> {
             auto block = MultidimensionalBlock<N>{};
-            for (int dim = 0; dim < N; ++dim) { block[dim] = Block{interval[dim], owner[dim]}; }
+            for (std::size_t dim = 0; dim < N; ++dim) {
+                block[dim] = Block{interval[dim], owner[dim]};
+            }
 
             return block;
         }

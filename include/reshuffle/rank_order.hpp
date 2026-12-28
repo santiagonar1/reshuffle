@@ -83,7 +83,7 @@ namespace reshuffle::internal {
         const auto final_rank_phys = mpi::get_rank_id(comm).value();
 
         std::vector<RankId> position_in_final_communicator(new_order.size(), -1);
-        for (int i = 0; i < position_in_final_communicator.size(); ++i) {
+        for (std::size_t i = 0; i < position_in_final_communicator.size(); ++i) {
             const auto r = new_order[i];
             position_in_final_communicator[r] = i;
         }

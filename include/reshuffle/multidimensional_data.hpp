@@ -19,7 +19,7 @@ namespace reshuffle::internal {
                       const MultidimensionalBlock<Extents::rank()> &block) -> void {
         constexpr auto N = Extents::rank();
 
-        for (int dim = 0; dim < N; ++dim) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
             const auto start = block[dim].get_interval().get_left_bound();
             const auto finish = start + block[dim].get_interval().get_length();
             if (start >= data.extent(dim) or finish > data.extent(dim)) {
