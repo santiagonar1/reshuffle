@@ -1,11 +1,15 @@
 cmake_minimum_required(VERSION 3.28)
 project(reshuffle VERSION 0.0.1)
 
-# Check for minimum GCC version
-if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    if (CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14)
-        message(FATAL_ERROR "GCC version must be at least 14. Detected version is ${CMAKE_CXX_COMPILER_VERSION}")
-    endif ()
+# Minimum compiler versions. Keep in sync with the requirements in the README
+set(RESHUFFLE_MIN_GCC_VERSION 15)
+set(RESHUFFLE_MIN_CLANG_VERSION 21)
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS RESHUFFLE_MIN_GCC_VERSION)
+    message(FATAL_ERROR
+            "GCC version must be at least ${RESHUFFLE_MIN_GCC_VERSION}. Detected version is ${CMAKE_CXX_COMPILER_VERSION}")
+elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS RESHUFFLE_MIN_CLANG_VERSION)
+    message(FATAL_ERROR
+            "Clang version must be at least ${RESHUFFLE_MIN_CLANG_VERSION}. Detected version is ${CMAKE_CXX_COMPILER_VERSION}")
 endif ()
 
 set(namespace "${PROJECT_NAME}")
