@@ -5,7 +5,8 @@ include(GoogleTest)
 
 # mpiexec flags that allow starting more ranks than there are cores, e.g., the 6-rank test on a 4-core CI runner. Only
 # Open MPI needs them (it refuses to oversubscribe by default); MPICH-based implementations oversubscribe by default.
-# The implementation is detected from `mpiexec --version` (Open MPI 5 reports "Open MPI", Open MPI 4 "OpenRTE").
+# The implementation is detected from `mpiexec --version`: Open MPI 5 reports "Open MPI", Open MPI 4 "OpenRTE", and
+# Open MPI 5 built against an external PRRTE (e.g., Debian/Ubuntu packages) reports "PRRTE".
 # Override with -DRESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS="<flags>" (a ;-separated list), or set it empty for no flags
 if (NOT DEFINED RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS)
     execute_process(
@@ -14,7 +15,9 @@ if (NOT DEFINED RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS)
             ERROR_VARIABLE reshuffle_mpiexec_version
             RESULT_VARIABLE reshuffle_mpiexec_result
     )
-    if (reshuffle_mpiexec_version MATCHES "Open MPI|OpenRTE")
+    string(REGEX MATCH "[^\n]+" reshuffle_mpiexec_version_line "${reshuffle_mpiexec_version}")
+    message(STATUS "MPI tests: `mpiexec --version` reports '${reshuffle_mpiexec_version_line}'")
+    if (reshuffle_mpiexec_version MATCHES "Open MPI|OpenRTE|PRRTE")
         set(reshuffle_oversubscribe_default "--map-by;:OVERSUBSCRIBE")
     else ()
         set(reshuffle_oversubscribe_default "")
