@@ -33,11 +33,15 @@ install(TARGETS ${PROJECT_NAME}
         # The include directory of consumers is set by $<INSTALL_INTERFACE:...> in target_include_directories
 )
 
+# Where the CMake package files (config, version and targets) are installed, following the usual
+# <prefix>/lib/cmake/<package> layout that find_package searches
+set(RESHUFFLE_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}")
+
 # generate and install export file
 install(EXPORT "${PROJECT_NAME}Targets"
         FILE "${PROJECT_NAME}Targets.cmake"
         NAMESPACE ${namespace}::
-        DESTINATION cmake
+        DESTINATION ${RESHUFFLE_INSTALL_CMAKEDIR}
 )
 
 include(CMakePackageConfigHelpers)
@@ -51,12 +55,12 @@ write_basic_package_version_file(
 # create config file
 configure_package_config_file(${CMAKE_CURRENT_SOURCE_DIR}/Config.cmake.in
         "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
-        INSTALL_DESTINATION cmake
+        INSTALL_DESTINATION ${RESHUFFLE_INSTALL_CMAKEDIR}
 )
 
 # install config files
 install(FILES
         "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
-        DESTINATION cmake
+        DESTINATION ${RESHUFFLE_INSTALL_CMAKEDIR}
 )
