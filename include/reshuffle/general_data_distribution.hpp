@@ -266,7 +266,7 @@ namespace reshuffle::distribution {
                 auto ends = std::vector<int>{};
 
                 // Group maps from Interval to MultidimensionalInterval<1>
-                for (const auto new_intervals: group | std::views::values) {
+                for (const auto &new_intervals: group | std::views::values) {
                     const auto unidimensional_intervals = reshuffle::internal::sort(
                             reshuffle::internal::to_unidimensional_intervals(new_intervals)[0]);
                     starts.emplace_back(unidimensional_intervals[0].get_left_bound());
