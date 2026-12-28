@@ -31,9 +31,9 @@ jobs:
         run: sudo apt-get install libc++-21-dev libc++abi-21-dev
 
       - name: Install CMake
-        uses: ssrobins/install-cmake@v1
+        uses: lukka/get-cmake@latest
         with:
-          version: 3.26.0
+          cmakeVersion: "~3.28.0"
 
       - name: Install Conan
         uses: conan-io/setup-conan@v1
