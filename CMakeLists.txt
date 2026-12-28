@@ -18,8 +18,15 @@ include(GNUInstallDirs)
 # that our modules (e.g., Install.cmake) take precedence over others with the same name
 list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-if (NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE Release)
+# Default to a Release build, stored in the cache so that it is visible (e.g., in IDEs or with cmake -L). Only when
+# reshuffle is built on its own with a single-config generator (e.g., Ninja or Makefiles): multi-config generators
+# (e.g., Xcode or Ninja Multi-Config) choose the configuration at build time, and as part of another project the build
+# type is that project's choice
+get_property(RESHUFFLE_IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if (PROJECT_IS_TOP_LEVEL AND NOT RESHUFFLE_IS_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+    message(STATUS "No build type given, defaulting to Release")
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build" FORCE)
+    set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
 endif ()
 
 # Give Debug libraries a different file name (e.g., libreshuffle_debug.a), so that Debug and Release builds can be
