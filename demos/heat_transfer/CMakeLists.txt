@@ -23,5 +23,7 @@ target_compile_features(${LIBRARY_NAME}
         PUBLIC cxx_std_23
 )
 
-add_subdirectory(tests)
+if (RESHUFFLE_BUILD_TESTS)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(app)
