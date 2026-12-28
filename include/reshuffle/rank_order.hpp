@@ -104,8 +104,6 @@ namespace reshuffle::internal {
                 std::vector<int>(final_distribution.get_processor_grid().get_num_processors(), 0));
         const auto &initial_grid = initial_distribution.get_grid_layout();
         const auto &final_grid = final_distribution.get_grid_layout();
-        const auto initialProcessorGrid = initial_distribution.get_processor_grid();
-        const auto finalProcessorGrid = final_distribution.get_processor_grid();
 
         for (const auto initialOverlay = GridOverlay{initial_grid, final_grid};
              auto [initialMultiBlock, target_owner_coordinates]:

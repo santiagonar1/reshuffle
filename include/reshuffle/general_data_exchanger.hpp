@@ -72,7 +72,6 @@ namespace reshuffle::internal {
             -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> {
         PROFILE_SCOPE_NAMED("exchange_values");
 
-        constexpr auto N = Extents::rank();
         const auto initial_processor_grid =
                 _initial_context.get_distribution().get_processor_grid();
         const auto final_processor_grid = _final_context.get_distribution().get_processor_grid();
