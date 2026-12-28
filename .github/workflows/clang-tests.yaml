@@ -28,7 +28,9 @@ jobs:
           version: 21
 
       - name: Install libc++
-        run: sudo apt-get install libc++-21-dev libc++abi-21-dev
+        run: |
+          sudo apt update
+          sudo apt install -y --no-install-recommends libc++-21-dev libc++abi-21-dev
 
       - name: Install CMake
         uses: lukka/get-cmake@latest
