@@ -1,6 +1,6 @@
 #include "processor_info.hpp"
 
-#include <mpi_utils.hpp>
+#include <reshuffle/mpi_utils.hpp>
 
 namespace heat {
     ProcessorInfo::ProcessorInfo(const MPI_Comm &cartesian_comm)

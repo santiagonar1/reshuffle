@@ -1,4 +1,4 @@
-#include "communication_package.hpp"
+#include "reshuffle/communication_package.hpp"
 
 namespace reshuffle::internal {
     auto get_starting_positions(const std::vector<Block> &blocks) -> std::map<RankId, int> {

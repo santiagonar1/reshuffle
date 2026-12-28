@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <general_data_distribution.hpp>
+#include <reshuffle/general_data_distribution.hpp>
 
 #include <array>
 

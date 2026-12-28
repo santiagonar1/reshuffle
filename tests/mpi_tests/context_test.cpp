@@ -1,11 +1,11 @@
-#include "mpi_utils.hpp"
+#include "reshuffle/mpi_utils.hpp"
 
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <block_wise.hpp>
-#include <context.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/context.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::distribution;

@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <multidimensional_data.hpp>
+#include <reshuffle/multidimensional_data.hpp>
 
 using namespace reshuffle::internal;
 using namespace reshuffle;

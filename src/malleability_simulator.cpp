@@ -1,6 +1,6 @@
-#include "malleability_simulator.hpp"
+#include "reshuffle/malleability_simulator.hpp"
 
-#include "mpi_utils.hpp"
+#include "reshuffle/mpi_utils.hpp"
 
 #include <cassert>
 #include <exception>

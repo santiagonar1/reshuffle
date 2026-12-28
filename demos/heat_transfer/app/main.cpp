@@ -4,7 +4,7 @@
 #include <expected>
 #include <mpi.h>
 
-#include <reshuffle.hpp>
+#include <reshuffle/reshuffle.hpp>
 
 #include <grid_operations.hpp>
 #include <processor_info.hpp>

@@ -2,10 +2,10 @@
 #include <chrono>
 #include <mpi.h>
 
-#include <block_cyclic.hpp>
-#include <block_wise.hpp>
-#include <rank_order.hpp>
-#include <reshuffle.hpp>
+#include <reshuffle/block_cyclic.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/rank_order.hpp>
+#include <reshuffle/reshuffle.hpp>
 
 #include "null_reporter.hpp"
 

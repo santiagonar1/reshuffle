@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <communication_package.hpp>
+#include <reshuffle/communication_package.hpp>
 
 using namespace reshuffle::internal;
 using namespace reshuffle;

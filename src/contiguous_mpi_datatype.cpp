@@ -1,5 +1,5 @@
 
-#include "contiguous_mpi_datatype.hpp"
+#include "reshuffle/contiguous_mpi_datatype.hpp"
 
 namespace reshuffle::mpi {
     ContiguousMPIDatatype::ContiguousMPIDatatype(MPI_Datatype base_datatype,

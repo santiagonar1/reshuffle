@@ -1,4 +1,4 @@
-#include "mpi_utils.hpp"
+#include "reshuffle/mpi_utils.hpp"
 
 namespace reshuffle::mpi {
     namespace internal {

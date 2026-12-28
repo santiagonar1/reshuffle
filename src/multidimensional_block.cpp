@@ -1,6 +1,6 @@
-#include "multidimensional_block.hpp"
+#include "reshuffle/multidimensional_block.hpp"
 
-#include "utils.hpp"
+#include "reshuffle/utils.hpp"
 
 namespace reshuffle::internal {
     auto get_dimensions(const std::vector<Block> &blocks) -> int {

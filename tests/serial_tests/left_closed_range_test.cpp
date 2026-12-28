@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <left_closed_range.hpp>
+#include <reshuffle/left_closed_range.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::internal;

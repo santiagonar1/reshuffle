@@ -4,8 +4,8 @@
 #include <ranges>
 #include <vector>
 
-#include <block_wise.hpp>
-#include <reshuffle.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/reshuffle.hpp>
 
 
 using Matrix = std::vector<std::vector<int>>;

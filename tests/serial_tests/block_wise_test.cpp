@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <block_wise.hpp>
+#include <reshuffle/block_wise.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::internal;

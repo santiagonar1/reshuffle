@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <dimensions.hpp>
+#include <reshuffle/dimensions.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::internal;

@@ -57,7 +57,7 @@ file(GLOB SOURCES
 )
 
 file(GLOB MY_PUBLIC_HEADERS
-        include/*.hpp
+        include/reshuffle/*.hpp
 )
 
 add_library(${PROJECT_NAME})

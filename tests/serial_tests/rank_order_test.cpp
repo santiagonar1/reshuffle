@@ -1,10 +1,10 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <block_wise.hpp>
-#include <greedy_rank_order_strategy.hpp>
-#include <hungarian_rank_order_strategy.hpp>
-#include <rank_order.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/greedy_rank_order_strategy.hpp>
+#include <reshuffle/hungarian_rank_order_strategy.hpp>
+#include <reshuffle/rank_order.hpp>
 
 using namespace reshuffle::distribution;
 

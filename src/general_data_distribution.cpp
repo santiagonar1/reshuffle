@@ -1,4 +1,4 @@
-#include "general_data_distribution.hpp"
+#include "reshuffle/general_data_distribution.hpp"
 
 namespace reshuffle::distribution::internal {
     auto find_problematic_intervals(const std::vector<Interval> &intervals)

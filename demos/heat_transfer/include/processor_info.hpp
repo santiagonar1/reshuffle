@@ -1,7 +1,7 @@
 #ifndef RESHUFFLE_PROCESSOR_INFO_HPP
 #define RESHUFFLE_PROCESSOR_INFO_HPP
 
-#include "reshuffle.hpp"
+#include "reshuffle/reshuffle.hpp"
 
 
 #include <array>
