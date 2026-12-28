@@ -49,14 +49,13 @@ jobs:
         run: |
           conan profile detect --name=default
 
-      - name: Set libc++ in Conan profile
-        run: |
-          sed -i.bak -E 's/^(compiler\.libcxx\s*=\s*)libstdc\+\+11/\1libc++/' ~/.conan2/profiles/default
-
+      # Only a base: at configure, conan_provider.cmake adds a host profile detected from CMake ("auto-cmake") that
+      # overrides the compiler, libc++ (from -stdlib=libc++ in the preset), cppstd (CMAKE_CXX_STANDARD) and build type.
+      # The profile actually used is printed by Conan in the Configure step, under "Profile host"
       - name: Check Conan profile
         run: cat ~/.conan2/profiles/default
 
-      # The key changes whenever the binaries would: a different OS image, Conan profile (compiler, libc++), presets
+      # The key changes whenever the binaries would: a different OS image, Conan profile (compiler version), presets
       # (C++ standard, compiler flags) or set of requirements. The profile lives outside the workspace, so hashFiles()
       # cannot read it.
       # MPI is not a Conan dependency, so the key leaves it out and all matrix entries share one cache. When both build
