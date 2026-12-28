@@ -106,18 +106,37 @@ you want to use `reshuffle` with an external project, you will need to install i
 we suggest you take a look at our [Simple reshuffle app](https://github.com/santiagonar1/simple-reshuffle-app) project,
 where we showcase how to easily install `reshuffle` in an external project.
 
-With the CMake presets, the `*-install` presets build only the library (in Release) and install it in the `install`
-folder of this repository:
+The easiest way to install the library is with the `*-install` CMake presets (`mac-llvm-install`,
+`linux-gcc-install` and `linux-clang-install`). They build only the library, in Release, and install it in the
+`install` folder of this repository:
 
 ```shell
 cmake --workflow --preset mac-llvm-install
 ```
 
-You can also manually install `reshuffle` in your system. For this, use the `-DCMAKE_INSTALL_PREFIX` at configuration
-time to indicate where to install the library. After this, simply run `make install` (or `ninja install` if you are
-using [Ninja](https://ninja-build.org/)).
+Any setting of the preset can be overridden when configuring. For example, to install somewhere else:
 
-There is an [installation script](install.sh), but this is  **experimental** and might not work for all cases.
+```shell
+cmake --preset mac-llvm-install -DCMAKE_INSTALL_PREFIX=/path/to/install
+cmake --build --preset mac-llvm-install
+```
+
+The same works for the compilers (`-DCMAKE_C_COMPILER=...` and `-DCMAKE_CXX_COMPILER=...`, e.g., your MPI
+wrappers). To also install a Debug build, configure it in a different folder with `-B` and install it in the same
+prefix; the Debug library is installed as `libreshuffle_debug.a` next to the Release one, and CMake projects pick
+the one matching their build type:
+
+```shell
+cmake --preset mac-llvm-install -B build/mac-llvm-install-debug -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=/path/to/install
+cmake --build build/mac-llvm-install-debug --target install
+```
+
+If you install often with the same settings, put them in a preset of your own in `CMakeUserPresets.json` (see
+[Build](#build)).
+
+You can also install `reshuffle` without presets. For this, use the `-DCMAKE_INSTALL_PREFIX` at configuration time to
+indicate where to install the library, and `-DRESHUFFLE_BUILD_TESTS=OFF -DRESHUFFLE_BUILD_DEMOS=OFF
+-DRESHUFFLE_BUILD_BENCHMARKS=OFF` to build only the library. After this, simply run `cmake --build . --target install`.
 
 ### Docker
 
