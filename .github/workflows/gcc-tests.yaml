@@ -40,9 +40,6 @@ jobs:
       - name: Check Conan profile
         run: cat ~/.conan2/profiles/default
 
-      - name: Install Ninja (needed by the CMake presets)
-        run: command -v ninja || (apt-get update && apt-get install -y ninja-build)
-
       - name: Configure
         run: cmake --preset linux-gcc-debug
 
