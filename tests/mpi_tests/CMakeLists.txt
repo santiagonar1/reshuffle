@@ -5,21 +5,28 @@ include(GoogleTest)
 
 # mpiexec flags that allow starting more ranks than there are cores, e.g., the 6-rank test on a 4-core CI runner. Only
 # Open MPI needs them (it refuses to oversubscribe by default); MPICH-based implementations oversubscribe by default.
-# The implementation is detected from `mpiexec --version`: Open MPI 5 reports "Open MPI", Open MPI 4 "OpenRTE", and
-# Open MPI 5 built against an external PRRTE (e.g., Debian/Ubuntu packages) reports "PRRTE".
+# Open MPI is detected at compile time, from the OPEN_MPI macro its mpi.h defines (parsing `mpiexec --version` is not
+# reliable: some packaged builds print an error instead of the version).
 # Override with -DRESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS="<flags>" (a ;-separated list), or set it empty for no flags
 if (NOT DEFINED RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS)
-    execute_process(
-            COMMAND ${MPIEXEC_EXECUTABLE} --version
-            OUTPUT_VARIABLE reshuffle_mpiexec_version
-            ERROR_VARIABLE reshuffle_mpiexec_version
-            RESULT_VARIABLE reshuffle_mpiexec_result
-    )
-    string(REGEX MATCH "[^\n]+" reshuffle_mpiexec_version_line "${reshuffle_mpiexec_version}")
-    message(STATUS "MPI tests: `mpiexec --version` reports '${reshuffle_mpiexec_version_line}'")
-    if (reshuffle_mpiexec_version MATCHES "Open MPI|OpenRTE|PRRTE")
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES MPI::MPI_CXX)
+    set(CMAKE_REQUIRED_QUIET ON)
+    check_cxx_source_compiles([[
+        #include <mpi.h>
+        #ifndef OPEN_MPI
+        #error "not Open MPI"
+        #endif
+        int main() { return 0; }
+    ]] RESHUFFLE_MPI_IS_OPEN_MPI)
+    cmake_pop_check_state()
+    if (RESHUFFLE_MPI_IS_OPEN_MPI)
+        message(STATUS "MPI tests: Open MPI detected (from mpi.h)")
         set(reshuffle_oversubscribe_default "--map-by;:OVERSUBSCRIBE")
     else ()
+        message(STATUS "MPI tests: not Open MPI (from mpi.h)")
         set(reshuffle_oversubscribe_default "")
     endif ()
     set(RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS "${reshuffle_oversubscribe_default}" CACHE STRING
