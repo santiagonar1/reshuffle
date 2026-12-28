@@ -7,7 +7,8 @@
 #include "rank_order_strategy.hpp"
 
 #include <iomanip>
-#include <iostream>
+#include <memory>
+#include <stdexcept>
 #include <vector>
 namespace reshuffle::internal {
 
@@ -21,7 +22,7 @@ namespace reshuffle::internal {
     public:
         RankOrder(const distribution::DataDistribution<N> &initial_distribution,
                   const distribution::DataDistribution<N> &final_distribution,
-                  const IOptimalRankOrderStrategy &strategy);
+                  std::unique_ptr<const IOptimalRankOrderStrategy> strategy);
 
         [[nodiscard]] auto get_matrix() const -> const Matrix2D<int> &;
 
@@ -45,14 +46,15 @@ namespace reshuffle::internal {
         //_matrix[0][0] -> communication weight from rank 0 to rank 0
         //_matrix[0][1] -> communication weight from rank 0 to rank 1
         Matrix2D<int> _matrix{};
-        const IOptimalRankOrderStrategy &_strategy;
+        std::unique_ptr<const IOptimalRankOrderStrategy> _strategy;
     };
 
     template<std::size_t N>
     RankOrder<N>::RankOrder(const distribution::DataDistribution<N> &initial_distribution,
                             const distribution::DataDistribution<N> &final_distribution,
-                            const IOptimalRankOrderStrategy &strategy)
-        : _strategy(strategy) {
+                            std::unique_ptr<const IOptimalRankOrderStrategy> strategy)
+        : _strategy(std::move(strategy)) {
+        if (!_strategy) { throw std::invalid_argument("RankOrder: the strategy must not be null"); }
         _matrix = compute_communication_weights(initial_distribution, final_distribution);
     }
 
@@ -71,7 +73,7 @@ namespace reshuffle::internal {
 
     template<std::size_t N>
     auto RankOrder<N>::get_optimal_rank_order() const -> std::vector<RankId> {
-        return _strategy.get_optimal_order(_matrix);
+        return _strategy->get_optimal_order(_matrix);
     }
 
     template<std::size_t N>
@@ -120,9 +122,6 @@ namespace reshuffle::internal {
         }
         return communicationWeightMatrix;
     }
-
-    template<std::size_t N>
-    RankOrder(const Context<N> &, const Context<N> &, IOptimalRankOrderStrategy &) -> RankOrder<N>;
 
 }// namespace reshuffle::internal
 

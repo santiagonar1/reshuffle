@@ -1,6 +1,7 @@
 #ifndef RESHUFFLE_SHUFFLE_HPP
 #define RESHUFFLE_SHUFFLE_HPP
 
+#include <memory>
 #include <mpi.h>
 #include <vector>
 
@@ -74,9 +75,9 @@ namespace reshuffle {
     auto get_optimal_communicator(const Context<N> &initial_context,
                                   const Context<N> &final_context)
             -> std::optional<std::pair<MPI_Comm, std::vector<RankId>>> {
-        const auto commWeight = internal::RankOrder<N>(initial_context.get_distribution(),
-                                                       final_context.get_distribution(),
-                                                       internal::HungarianRankOrderStrategy{});
+        const auto commWeight = internal::RankOrder<N>(
+                initial_context.get_distribution(), final_context.get_distribution(),
+                std::make_unique<internal::HungarianRankOrderStrategy>());
         const auto reordering = commWeight.get_optimal_rank_order();
         return std::make_optional(std::make_pair(
                 internal::RankOrder<N>::get_reordered_comm(final_context.get_comm(), reordering),
@@ -87,9 +88,9 @@ namespace reshuffle {
     auto get_optimal_communicator_greedy(const Context<N> &initial_context,
                                          const Context<N> &final_context)
             -> std::optional<std::pair<MPI_Comm, std::vector<RankId>>> {
-        const auto commWeight = internal::RankOrder<N>(initial_context.get_distribution(),
-                                                       final_context.get_distribution(),
-                                                       internal::GreedyRankOrderStrategy{});
+        const auto commWeight = internal::RankOrder<N>(
+                initial_context.get_distribution(), final_context.get_distribution(),
+                std::make_unique<internal::GreedyRankOrderStrategy>());
         const auto reordering = commWeight.get_optimal_rank_order();
         return std::make_optional(std::make_pair(
                 internal::RankOrder<N>::get_reordered_comm(final_context.get_comm(), reordering),

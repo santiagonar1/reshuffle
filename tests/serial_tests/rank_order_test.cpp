@@ -6,6 +6,9 @@
 #include <reshuffle/hungarian_rank_order_strategy.hpp>
 #include <reshuffle/rank_order.hpp>
 
+#include <memory>
+#include <stdexcept>
+
 using namespace reshuffle::distribution;
 
 using testing::Eq;
@@ -18,9 +21,9 @@ TEST(CommunicationWeight, CommunicationWeightCanHandleOneToTwoProcessors) {
 
     const auto final_distribution = BlockWise{{num_global_values}, reshuffle::ProcessorGrid{2}};
 
-    const auto rank_order =
-            reshuffle::internal::RankOrder{initial_distribution, final_distribution,
-                                           reshuffle::internal::GreedyRankOrderStrategy{}};
+    const auto rank_order = reshuffle::internal::RankOrder{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
     const auto &matrix = rank_order.get_matrix();
 
     //1X2 Matrix
@@ -41,9 +44,9 @@ TEST(CommunicationWeight, CommunicationWeightCanHandleTwoToOneProcessors) {
 
     const auto final_distribution = BlockWise{{num_global_values}, reshuffle::ProcessorGrid{1}};
 
-    const auto rank_order =
-            reshuffle::internal::RankOrder{initial_distribution, final_distribution,
-                                           reshuffle::internal::GreedyRankOrderStrategy{}};
+    const auto rank_order = reshuffle::internal::RankOrder{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
     const auto &matrix = rank_order.get_matrix();
 
     //2X1 Matrix
@@ -65,9 +68,9 @@ TEST(CommunicationWeight, CommunicationWeightCanHandleUnevenDistribution) {
 
     const auto final_distribution = BlockWise{{num_global_values}, reshuffle::ProcessorGrid{2}};
 
-    const auto rank_order =
-            reshuffle::internal::RankOrder{initial_distribution, final_distribution,
-                                           reshuffle::internal::GreedyRankOrderStrategy{}};
+    const auto rank_order = reshuffle::internal::RankOrder{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
     const auto &matrix = rank_order.get_matrix();
 
     //3X2 Matrix
@@ -90,9 +93,9 @@ TEST(CommunicationWeight, CommunicationWeightCanHandle2DDistribution) {
     const auto final_distribution =
             BlockWise{{num_global_values_x, num_global_values_y}, reshuffle::ProcessorGrid{2, 2}};
 
-    const auto rank_order =
-            reshuffle::internal::RankOrder<2>{initial_distribution, final_distribution,
-                                              reshuffle::internal::GreedyRankOrderStrategy{}};
+    const auto rank_order = reshuffle::internal::RankOrder<2>{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
     const auto &matrix = rank_order.get_matrix();
 
     //4X4 Matirx
@@ -117,9 +120,9 @@ TEST(CommunicationWeight, CommunicationWeightCanHandleUneven2DDistribution) {
     const auto final_distribution =
             BlockWise{{num_global_values_x, num_global_values_y}, reshuffle::ProcessorGrid{1, 2}};
 
-    const auto rank_order =
-            reshuffle::internal::RankOrder<2>{initial_distribution, final_distribution,
-                                              reshuffle::internal::GreedyRankOrderStrategy{}};
+    const auto rank_order = reshuffle::internal::RankOrder<2>{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
     const auto &matrix = rank_order.get_matrix();
 
     //4X2 Matrix
@@ -140,14 +143,13 @@ TEST(compute_optimal_rank_order, CanHandleMoreColsThanRows) {
 
     const auto final_distribution = BlockWise{{num_global_values}, reshuffle::ProcessorGrid{4}};
 
-    const auto hungarian_strategy = reshuffle::internal::HungarianRankOrderStrategy{};
-    const auto greedy_strategy = reshuffle::internal::GreedyRankOrderStrategy{};
-
-    auto rank_order_greedy = reshuffle::internal::RankOrder{initial_distribution,
-                                                            final_distribution, greedy_strategy};
+    auto rank_order_greedy = reshuffle::internal::RankOrder{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
 
     auto rank_order_hungarian = reshuffle::internal::RankOrder{
-            initial_distribution, final_distribution, hungarian_strategy};
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::HungarianRankOrderStrategy>()};
 
     rank_order_greedy._test_set_matrix(
             {{2, 1, 8, 1, 9, 2}, {1, 2, 1, 8, 3, 10}, {8, 1, 2, 1, 2, 3}, {1, 8, 1, 2, 1, 3}});
@@ -170,14 +172,13 @@ TEST(compute_optimal_rank_order, CanHandleMoreRowsThanCols) {
 
     const auto final_distribution = BlockWise{{num_global_values}, reshuffle::ProcessorGrid{4}};
 
-    const auto hungarian_strategy = reshuffle::internal::HungarianRankOrderStrategy{};
-    const auto greedy_strategy = reshuffle::internal::GreedyRankOrderStrategy{};
-
-    auto rank_order_greedy = reshuffle::internal::RankOrder{initial_distribution,
-                                                            final_distribution, greedy_strategy};
+    auto rank_order_greedy = reshuffle::internal::RankOrder{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
 
     auto rank_order_hungarian = reshuffle::internal::RankOrder{
-            initial_distribution, final_distribution, hungarian_strategy};
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::HungarianRankOrderStrategy>()};
 
     rank_order_greedy._test_set_matrix(
             {{2, 1, 8, 1}, {1, 2, 1, 8}, {8, 1, 2, 1}, {1, 8, 1, 2}, {2, 1, 10, 1}});
@@ -201,14 +202,13 @@ TEST(compute_optimal_rank_order, GreedyGivesFirstAndHungarianGivesBestSolution) 
 
     const auto final_distribution = BlockWise{{num_global_values}, reshuffle::ProcessorGrid{4}};
 
-    const auto hungarian_strategy = reshuffle::internal::HungarianRankOrderStrategy{};
-    const auto greedy_strategy = reshuffle::internal::GreedyRankOrderStrategy{};
-
-    auto rank_order_greedy = reshuffle::internal::RankOrder{initial_distribution,
-                                                            final_distribution, greedy_strategy};
+    auto rank_order_greedy = reshuffle::internal::RankOrder{
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::GreedyRankOrderStrategy>()};
 
     auto rank_order_hungarian = reshuffle::internal::RankOrder{
-            initial_distribution, final_distribution, hungarian_strategy};
+            initial_distribution, final_distribution,
+            std::make_unique<reshuffle::internal::HungarianRankOrderStrategy>()};
 
     rank_order_greedy._test_set_matrix({{9, 8, 0}, {9, 1, 0}, {0, 0, 1}});
 
@@ -222,4 +222,11 @@ TEST(compute_optimal_rank_order, GreedyGivesFirstAndHungarianGivesBestSolution) 
 
     EXPECT_EQ(expected_greedy_permutation, greedy_permutation);
     EXPECT_EQ(expected_hung_permutation, hung_permutation);
+}
+
+TEST(RankOrder, RejectsNullStrategy) {
+    const auto distribution = BlockWise{{4}, reshuffle::ProcessorGrid{2}};
+
+    EXPECT_THROW((reshuffle::internal::RankOrder{distribution, distribution, nullptr}),
+                 std::invalid_argument);
 }
