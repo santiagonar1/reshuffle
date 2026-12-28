@@ -17,6 +17,12 @@ if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif ()
 
+# Give Debug libraries a different file name (e.g., libreshuffle_debug.a), so that Debug and Release builds can be
+# installed side by side in the same prefix without overwriting each other
+if (NOT DEFINED CMAKE_DEBUG_POSTFIX)
+    set(CMAKE_DEBUG_POSTFIX _debug)
+endif ()
+
 find_package(MPI REQUIRED MODULE)
 find_package(zpp_bits REQUIRED)
 
