@@ -10,6 +10,10 @@ endif ()
 
 set(namespace "${PROJECT_NAME}")
 
+# Defines CMAKE_INSTALL_INCLUDEDIR, CMAKE_INSTALL_LIBDIR, ... Must come before they are used, e.g., in the
+# target_include_directories of the library below
+include(GNUInstallDirs)
+
 # Where to find our CMake modules. Needs to be called before any add_subdirectory for them to have access to the variable
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 

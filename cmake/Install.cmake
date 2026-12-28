@@ -1,7 +1,3 @@
-# if you haven't included it already
-# definitions of CMAKE_INSTALL_LIBDIR, CMAKE_INSTALL_INCLUDEDIR and others
-include(GNUInstallDirs)
-
 # note that it is not CMAKE_INSTALL_PREFIX we are checking here
 if (DEFINED CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     message(
@@ -34,7 +30,7 @@ install(TARGETS ${PROJECT_NAME}
         #ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} # lib
         # except for public headers, as we want them to be inside a library folder
         PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/${PROJECT_NAME} # include/SomeLibrary
-        INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # include
+        # The include directory of consumers is set by $<INSTALL_INTERFACE:...> in target_include_directories
 )
 
 # generate and install export file
