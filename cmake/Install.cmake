@@ -49,7 +49,7 @@ include(CMakePackageConfigHelpers)
 # generate the version file for the config file
 write_basic_package_version_file(
         "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
-        COMPATIBILITY AnyNewerVersion
+        COMPATIBILITY SameMinorVersion
 )
 
 # create config file
