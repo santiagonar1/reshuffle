@@ -67,11 +67,11 @@ endif ()
 
 enable_testing()
 
-file(GLOB SOURCES
+file(GLOB SOURCES CONFIGURE_DEPENDS
         src/*.cpp
 )
 
-file(GLOB PUBLIC_HEADERS
+file(GLOB PUBLIC_HEADERS CONFIGURE_DEPENDS
         include/reshuffle/*.hpp
 )
 

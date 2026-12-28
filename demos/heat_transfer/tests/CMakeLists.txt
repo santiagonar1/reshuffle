@@ -25,7 +25,7 @@ function(register_test TEST_NAME)
     set_target_properties(${TEST_NAME} PROPERTIES FOLDER tests)
 endfunction()
 
-file(GLOB SOURCES
+file(GLOB SOURCES CONFIGURE_DEPENDS
         *.cpp
 )
 
