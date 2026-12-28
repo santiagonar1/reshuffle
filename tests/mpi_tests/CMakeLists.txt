@@ -11,8 +11,10 @@ function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
     add_executable(${TEST_NAME} ${ARGN} main.cpp)
     reshuffle_enable_warnings(${TEST_NAME})
 
+    # tests/common/include holds test data types shared with the benchmarks (e.g. autopas_particle.hpp)
     target_include_directories(${TEST_NAME}
             PRIVATE include
+            PRIVATE ${PROJECT_SOURCE_DIR}/tests/common/include
     )
 
     # link the Google test infrastructure, mocking library, and a default main function to
