@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.26)
+cmake_minimum_required(VERSION 3.28)
 project(reshuffle VERSION 0.0.1)
 
 # Check for minimum GCC version
