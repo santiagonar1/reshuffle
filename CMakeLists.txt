@@ -39,11 +39,6 @@ if (NOT DEFINED CMAKE_DEBUG_POSTFIX)
     set(CMAKE_DEBUG_POSTFIX _debug)
 endif ()
 
-find_package(MPI REQUIRED MODULE)
-find_package(zpp_bits REQUIRED)
-
-message(STATUS "Found MPI_CXX_COMPILER: ${MPI_CXX_COMPILER}")
-
 # Tests, demos, benchmarks and install rules default to ON only when reshuffle is built on its own, and to OFF when it is
 # part of another project (e.g., via add_subdirectory or FetchContent)
 option(RESHUFFLE_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
@@ -55,6 +50,31 @@ option(RESHUFFLE_BUILD_DYN_PROC_DEMO "Turn on compilation Dyn Proc Demo. Require
 option(RESHUFFLE_TEST_SCALAPACK "Build examples and benchmarks of ScaLAPACK" OFF)
 option(RESHUFFLE_TEST_COSTA "Build examples and benchmarks of the COSTA library" OFF)
 option(RESHUFFLE_PROFILING "Turns profiling on" OFF)
+
+# Tell Conan which optional dependencies are needed, so that it only fetches those (see the options in conanfile.py).
+# conan_provider.cmake runs `conan install` at the first find_package() below, passing CONAN_INSTALL_ARGS along. Only
+# when reshuffle is built on its own: as part of another project, conan install is that project's, with its own
+# conanfile
+function(reshuffle_add_conan_option conan_option cmake_option)
+    if (${cmake_option})
+        list(APPEND CONAN_INSTALL_ARGS "--options=&:${conan_option}=True")
+    else ()
+        list(APPEND CONAN_INSTALL_ARGS "--options=&:${conan_option}=False")
+    endif ()
+    set(CONAN_INSTALL_ARGS "${CONAN_INSTALL_ARGS}" PARENT_SCOPE)
+endfunction()
+
+if (PROJECT_IS_TOP_LEVEL)
+    reshuffle_add_conan_option(with_tests RESHUFFLE_BUILD_TESTS)
+    reshuffle_add_conan_option(with_demos RESHUFFLE_BUILD_DEMOS)
+    reshuffle_add_conan_option(with_benchmarks RESHUFFLE_BUILD_BENCHMARKS)
+    reshuffle_add_conan_option(with_profiling RESHUFFLE_PROFILING)
+endif ()
+
+find_package(MPI REQUIRED MODULE)
+find_package(zpp_bits REQUIRED)
+
+message(STATUS "Found MPI_CXX_COMPILER: ${MPI_CXX_COMPILER}")
 
 include(CompilerWarnings)
 
