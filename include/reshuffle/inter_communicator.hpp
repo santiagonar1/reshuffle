@@ -29,8 +29,6 @@ namespace reshuffle::internal {
 
     private:
         const MPI_Comm _inter_communicator;
-        const MPI_Comm _initial_comm;
-        const MPI_Comm _final_comm;
         std::map<RankId, RankId> _inter_comm_to_initial_comm;
         std::map<RankId, RankId> _inter_comm_to_final_comm;
         std::map<RankId, RankId> _initial_comm_to_inter_comm;
