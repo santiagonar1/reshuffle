@@ -28,7 +28,7 @@ class MyProjectConan(ConanFile):
         if self.options.with_tests:
             self.requires("gtest/1.17.0")
         if self.options.with_demos:
-            self.requires("abseil/20260107.1")
+            self.requires("abseil/20260817.0")
         if self.options.with_benchmarks:
             self.requires("benchmark/1.9.5")
         if self.options.with_profiling:
