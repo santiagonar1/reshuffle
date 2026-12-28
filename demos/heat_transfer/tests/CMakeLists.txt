@@ -4,6 +4,7 @@ include(GoogleTest)
 function(register_test TEST_NAME)
     # create an executable in which the tests will be stored
     add_executable(${TEST_NAME} ${ARGN})
+    reshuffle_enable_warnings(${TEST_NAME})
 
     # link the Google test infrastructure, mocking library, and a default main function to
     # the test executable.  Remove g_test_main if writing your own main function.

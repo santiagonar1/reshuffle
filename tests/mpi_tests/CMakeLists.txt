@@ -7,6 +7,7 @@ function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
     set(TEST_NAME "${TEST_BASENAME}.${NUM_CORES}cores")
     # create an executable in which the tests will be stored
     add_executable(${TEST_NAME} ${ARGN} main.cpp)
+    reshuffle_enable_warnings(${TEST_NAME})
 
     target_include_directories(${TEST_NAME}
             PRIVATE include

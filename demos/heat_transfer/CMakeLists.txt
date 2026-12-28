@@ -9,6 +9,7 @@ set(SOURCES
 add_library(${LIBRARY_NAME}
         ${SOURCES}
 )
+reshuffle_enable_warnings(${LIBRARY_NAME})
 
 target_link_libraries(${LIBRARY_NAME}
         PRIVATE MPI::MPI_CXX

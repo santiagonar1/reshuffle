@@ -46,10 +46,13 @@ option(RESHUFFLE_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_BUILD_DEMOS "Build demos" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_BUILD_BENCHMARKS "Build benchmarks" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_INSTALL "Generate install rules for reshuffle" ${PROJECT_IS_TOP_LEVEL})
+option(RESHUFFLE_WARNINGS "Enable compiler warnings (-Wall -Wextra -Wpedantic) on reshuffle's own targets" ${PROJECT_IS_TOP_LEVEL})
 option(RESHUFFLE_BUILD_DYN_PROC_DEMO "Turn on compilation Dyn Proc Demo. Requires special OpenMPI" OFF)
 option(RESHUFFLE_TEST_SCALAPACK "Build examples and benchmarks of ScaLAPACK" OFF)
 option(RESHUFFLE_TEST_COSTA "Build examples and benchmarks of the COSTA library" OFF)
 option(RESHUFFLE_PROFILING "Turns profiling on" OFF)
+
+include(CompilerWarnings)
 
 if (RESHUFFLE_TEST_SCALAPACK)
     include(FindScalapackPackages)
@@ -77,6 +80,7 @@ file(GLOB PUBLIC_HEADERS CONFIGURE_DEPENDS
 
 add_library(${PROJECT_NAME})
 add_library(${namespace}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
+reshuffle_enable_warnings(${PROJECT_NAME})
 
 target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_23)
 

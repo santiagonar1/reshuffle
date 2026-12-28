@@ -2,6 +2,7 @@ find_package(benchmark REQUIRED)
 
 function(compile_benchmark benchmark_name)
     add_executable(${benchmark_name}.out ${benchmark_name}.cpp)
+    reshuffle_enable_warnings(${benchmark_name}.out)
     target_link_libraries(${benchmark_name}.out
             PRIVATE reshuffle
             PRIVATE MPI::MPI_CXX
@@ -18,6 +19,7 @@ compile_benchmark(reshuffle_reordering_benchmark)
 
 if (RESHUFFLE_TEST_SCALAPACK)
     add_executable(scalapack_benchmark.out scalapack_benchmark.cpp)
+    reshuffle_enable_warnings(scalapack_benchmark.out)
     target_link_libraries(scalapack_benchmark.out
             PRIVATE MPI::MPI_CXX
             PRIVATE ScalapackLibrary
@@ -30,6 +32,7 @@ endif ()
 
 if (RESHUFFLE_TEST_COSTA)
     add_executable(costa_benchmark.out costa_benchmark.cpp)
+    reshuffle_enable_warnings(costa_benchmark.out)
     target_link_libraries(costa_benchmark.out
             PRIVATE MPI::MPI_CXX
             PRIVATE costa::costa_scalapack
