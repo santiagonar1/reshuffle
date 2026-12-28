@@ -13,8 +13,10 @@ set(namespace "${PROJECT_NAME}")
 # Defines CMAKE_INSTALL_INCLUDEDIR, CMAKE_INSTALL_LIBDIR, ... Included early so that they are available everywhere
 include(GNUInstallDirs)
 
-# Where to find our CMake modules. Needs to be called before any add_subdirectory for them to have access to the variable
-set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+# Where to find our CMake modules. Needs to be called before any add_subdirectory for them to have access to the variable.
+# Prepended, not set, to keep any module paths given by the user, a toolchain or a parent project, while making sure
+# that our modules (e.g., Install.cmake) take precedence over others with the same name
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
