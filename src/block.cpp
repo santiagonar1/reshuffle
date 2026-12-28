@@ -23,8 +23,6 @@ namespace reshuffle {
         return _interval == other._interval && _owner == other._owner;
     }
 
-    auto Block::operator=(const Block &other) -> Block & = default;
-
     auto Block::operator<=>(const Block &other) const -> std::strong_ordering {
         return _interval <=> other._interval;
     }

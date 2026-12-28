@@ -20,7 +20,6 @@ namespace reshuffle {
         [[nodiscard]] auto get_num_elements() const -> int;
 
         [[nodiscard]] auto operator==(const Block &other) const -> bool;
-        auto operator=(const Block &other) -> Block &;
         [[nodiscard]] auto operator<=>(const Block &other) const -> std::strong_ordering;
 
 

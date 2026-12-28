@@ -59,7 +59,6 @@ namespace reshuffle {
         [[nodiscard]] auto to_string() const -> std::string;
 
         auto operator==(const LeftClosedRange &other) const -> bool;
-        auto operator=(const LeftClosedRange &other) -> LeftClosedRange &;
         [[nodiscard]] auto operator<=>(const LeftClosedRange &other) const -> std::strong_ordering;
 
     private:
