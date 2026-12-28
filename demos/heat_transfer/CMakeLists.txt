@@ -12,7 +12,6 @@ add_library(${LIBRARY_NAME}
 reshuffle_enable_warnings(${LIBRARY_NAME})
 
 target_link_libraries(${LIBRARY_NAME}
-        PRIVATE MPI::MPI_CXX
         PUBLIC reshuffle
 )
 

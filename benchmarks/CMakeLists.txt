@@ -5,7 +5,6 @@ function(compile_benchmark benchmark_name)
     reshuffle_enable_warnings(${benchmark_name}.out)
     target_link_libraries(${benchmark_name}.out
             PRIVATE reshuffle
-            PRIVATE MPI::MPI_CXX
             PRIVATE benchmark::benchmark
     )
     target_include_directories(${benchmark_name}.out

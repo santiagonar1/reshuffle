@@ -19,7 +19,7 @@ function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
             reshuffle
             GTest::gmock
             GTest::gtest
-            MPI::MPI_CXX)
+    )
 
     set(MPIEXEC_OVERSUBSCRIBE_FLAGS "--map-by" ":OVERSUBSCRIBE")
     set(MPI_LAUNCHER_COMMAND

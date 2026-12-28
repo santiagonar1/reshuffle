@@ -3,5 +3,4 @@
 
     target_link_libraries(elastic_demo.out
             PRIVATE reshuffle
-            PRIVATE MPI::MPI_CXX
     )

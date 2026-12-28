@@ -3,5 +3,4 @@
 
     target_link_libraries(profiling.out
             PRIVATE reshuffle
-            PRIVATE MPI::MPI_CXX
     )
