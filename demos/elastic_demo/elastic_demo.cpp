@@ -4,8 +4,8 @@
 #include <print>
 #include <vector>
 
-#include <block_wise.hpp>
-#include <reshuffle.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/reshuffle.hpp>
 
 
 [[nodiscard]] auto simulate_adaptation(int num_active_ranks) -> MPI_Comm;

@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <cartesian_product.hpp>
+#include <reshuffle/cartesian_product.hpp>
 
 using namespace reshuffle::internal;
 

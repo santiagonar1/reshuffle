@@ -3,7 +3,7 @@
 
 #include "grid.hpp"
 #include "processor_info.hpp"
-#include "reshuffle.hpp"
+#include "reshuffle/reshuffle.hpp"
 
 #include <expected>
 

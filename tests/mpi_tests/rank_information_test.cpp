@@ -1,8 +1,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <mpi_comm_utils.hpp>
-#include <rank_information.hpp>
+#include <reshuffle/mpi_comm_utils.hpp>
+#include <reshuffle/rank_information.hpp>
 
 #include "context_creation.hpp"
 

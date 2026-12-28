@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <concepts.hpp>
+#include <reshuffle/concepts.hpp>
 
 #include "aggregate_data.hpp"
 #include "fixed_size_data.hpp"

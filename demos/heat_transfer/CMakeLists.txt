@@ -9,9 +9,9 @@ set(SOURCES
 add_library(${LIBRARY_NAME}
         ${SOURCES}
 )
+reshuffle_enable_warnings(${LIBRARY_NAME})
 
 target_link_libraries(${LIBRARY_NAME}
-        PRIVATE MPI::MPI_CXX
         PUBLIC reshuffle
 )
 
@@ -23,5 +23,7 @@ target_compile_features(${LIBRARY_NAME}
         PUBLIC cxx_std_23
 )
 
-add_subdirectory(tests)
+if (RESHUFFLE_BUILD_TESTS)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(app)

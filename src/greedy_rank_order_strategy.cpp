@@ -1,4 +1,4 @@
-#include "greedy_rank_order_strategy.hpp"
+#include "reshuffle/greedy_rank_order_strategy.hpp"
 
 namespace reshuffle::internal {
 

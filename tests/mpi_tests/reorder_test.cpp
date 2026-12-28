@@ -2,8 +2,8 @@
 #include <gtest/gtest.h>
 #include <numeric>
 
-#include <block_wise.hpp>
-#include <shuffle.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/shuffle.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::mpi;

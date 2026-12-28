@@ -2,7 +2,7 @@
 
 #include <ranges>
 
-#include <mdspan.hpp>
+#include <reshuffle/mdspan.hpp>
 
 namespace heat {
     namespace internal {

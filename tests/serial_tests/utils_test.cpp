@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <utils.hpp>
+#include <reshuffle/utils.hpp>
 
 using namespace reshuffle::internal;
 

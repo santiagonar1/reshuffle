@@ -1,10 +1,10 @@
-#include "coordinates.hpp"
+#include "reshuffle/coordinates.hpp"
 
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <multidimensional_block.hpp>
+#include <reshuffle/multidimensional_block.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::internal;

@@ -40,24 +40,14 @@ jobs:
       - name: Check Conan profile
         run: cat ~/.conan2/profiles/default
 
-      - name: Generate build directory
-        run: mkdir -p build
-
       - name: Configure
-        working-directory: build
-        env:
-          CXX: g++
-          CC: gcc
-        run: |
-          cmake -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=conan_provider.cmake ..
+        run: cmake --preset linux-gcc-debug
 
       - name: Compile
-        working-directory: build
-        run: cmake --build .
+        run: cmake --build --preset linux-gcc-debug
 
       - name: Run tests
-        working-directory: build
         env:
           OMPI_MCA_rmaps_base_oversubscribe: true # This works for OpenMPI <= 4
           PRTE_MCA_rmaps_default_mapping_policy: :oversubscribe # This works from OpenMPI >= 5
-        run: PRTE_MCA_rmaps_default_mapping_policy=:oversubscribe ctest --output-on-failure --timeout 5
+        run: ctest --preset linux-gcc-debug

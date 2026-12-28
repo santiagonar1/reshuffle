@@ -3,7 +3,7 @@
 
 #include "matrix.hpp"
 
-#include <rank_id.hpp>
+#include <reshuffle/rank_id.hpp>
 
 namespace heat {
     using Grid = Matrix2D<double>;

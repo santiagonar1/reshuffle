@@ -1,7 +1,7 @@
 #ifndef RESHUFFLE_RANK_REORDER_STRATEGY_HPP
 #define RESHUFFLE_RANK_REORDER_STRATEGY_HPP
 
-#include <context.hpp>
+#include "context.hpp"
 #include <vector>
 
 namespace reshuffle::internal {

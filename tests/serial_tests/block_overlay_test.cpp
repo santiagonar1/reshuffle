@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <block_overlay.hpp>
+#include <reshuffle/block_overlay.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::internal;

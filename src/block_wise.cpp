@@ -1,6 +1,6 @@
-#include "block_wise.hpp"
+#include "reshuffle/block_wise.hpp"
 
-#include "block_cyclic.hpp"
+#include "reshuffle/block_cyclic.hpp"
 
 namespace reshuffle::distribution::internal {
     auto create_evenly_blocks(const int num_values, const int num_processors)

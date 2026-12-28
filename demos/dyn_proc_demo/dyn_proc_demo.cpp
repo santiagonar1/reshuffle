@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include <reshuffle.hpp>
+#include <reshuffle/reshuffle.hpp>
 
 struct StringArray {
     char **_data{};

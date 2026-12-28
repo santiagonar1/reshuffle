@@ -1,9 +1,9 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <inter_communicator.hpp>
+#include <reshuffle/inter_communicator.hpp>
 
-#include <mpi_utils.hpp>
+#include <reshuffle/mpi_utils.hpp>
 
 using namespace reshuffle::internal;
 using namespace reshuffle::mpi;

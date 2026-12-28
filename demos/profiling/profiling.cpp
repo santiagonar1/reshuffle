@@ -2,7 +2,7 @@
 #include <mpi.h>
 #include <vector>
 
-#include <reshuffle.hpp>
+#include <reshuffle/reshuffle.hpp>
 
 
 int main() {

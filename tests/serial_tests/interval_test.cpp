@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <interval.hpp>
+#include <reshuffle/interval.hpp>
 
 using namespace reshuffle;
 

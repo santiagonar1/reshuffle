@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <coordinates.hpp>
+#include <reshuffle/coordinates.hpp>
 
 using namespace reshuffle::internal;
 using namespace reshuffle;

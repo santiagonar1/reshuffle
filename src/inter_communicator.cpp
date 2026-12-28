@@ -1,7 +1,7 @@
-#include "inter_communicator.hpp"
+#include "reshuffle/inter_communicator.hpp"
 
-#include "contiguous_mpi_datatype.hpp"
-#include "mpi_utils.hpp"
+#include "reshuffle/contiguous_mpi_datatype.hpp"
+#include "reshuffle/mpi_utils.hpp"
 
 #include <array>
 #include <stdexcept>

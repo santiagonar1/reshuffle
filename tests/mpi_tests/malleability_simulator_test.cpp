@@ -1,5 +1,5 @@
-#include "malleability_simulator.hpp"
-#include "reshuffle.hpp"
+#include "reshuffle/malleability_simulator.hpp"
+#include "reshuffle/reshuffle.hpp"
 
 
 #include <gmock/gmock.h>

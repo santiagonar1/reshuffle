@@ -1,4 +1,4 @@
-#include "block_cyclic.hpp"
+#include "reshuffle/block_cyclic.hpp"
 
 namespace reshuffle::distribution::internal {
     auto create_blocks(const int num_values, const int block_size, const int num_processors)

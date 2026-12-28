@@ -7,3 +7,7 @@ external/*
 scripts/benchmark_example/*.json
 **/.DS_Store
 **/__pycache__
+ai-dump/
+
+# Personal CMake presets (see README)
+CMakeUserPresets.json

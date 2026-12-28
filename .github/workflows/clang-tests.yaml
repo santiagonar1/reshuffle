@@ -31,9 +31,9 @@ jobs:
         run: sudo apt-get install libc++-21-dev libc++abi-21-dev
 
       - name: Install CMake
-        uses: ssrobins/install-cmake@v1
+        uses: lukka/get-cmake@latest
         with:
-          version: 3.26.0
+          cmakeVersion: "~3.28.0"
 
       - name: Install Conan
         uses: conan-io/setup-conan@v1
@@ -63,23 +63,11 @@ jobs:
       - name: ${{ matrix.mpi }} version
         run: mpirun --version
 
-      - name: Generate build directory
-        run: mkdir -p build
-
       - name: Configure
-        working-directory: build
-        env:
-          CXX: clang++
-          CC: clang
-          CXXFLAGS: "-stdlib=libc++"
-          LDFLAGS: "-stdlib=libc++"
-        run: |
-          cmake -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=conan_provider.cmake ..
+        run: cmake --preset linux-clang-debug
 
       - name: Compile
-        working-directory: build
-        run: cmake --build .
+        run: cmake --build --preset linux-clang-debug
 
       - name: Run tests
-        working-directory: build
-        run: ctest --output-on-failure --timeout 5
+        run: ctest --preset linux-clang-debug

@@ -20,10 +20,56 @@ features of the language:
 
 - Clang-21/gcc-15 or newer.
 - [Conan 2](https://docs.conan.io/2/installation.html).
+- [Ninja](https://ninja-build.org/) (if you use our CMake presets).
 - ScaLAPACK (if you want to compile the benchmark).
-- [Costa](https://github.com/eth-cscs/COSTA/tree/master) (if you want to compile the benchmark).
+- [COSTA](https://github.com/eth-cscs/COSTA) 2.3.3 (if you want to compile its benchmark). It is downloaded
+  automatically, or see [COSTA](./docs/costa.md) to use a local copy.
 
 ### Build
+
+#### With CMake presets
+
+The easiest way is to use our [CMake presets](CMakePresets.json), which take care of the compiler, of installing the
+dependencies with Conan, and of the build type. To configure, build and run the tests in one go:
+
+```shell
+cmake --workflow --preset mac-llvm-debug
+```
+
+Each preset uses its own build folder, `build/<preset>`. The available presets (only those for your platform are
+listed by `cmake --list-presets`) are:
+
+| Preset                                       | Platform and compiler                   |
+|----------------------------------------------|-----------------------------------------|
+| `mac-llvm-debug`, `mac-llvm-release`         | macOS, Homebrew's LLVM (see below)      |
+| `linux-gcc-debug`, `linux-gcc-release`       | Linux, GCC                              |
+| `linux-clang-debug`, `linux-clang-release`   | Linux, Clang with libc++                |
+| `mac-llvm-install`, `linux-gcc-install`, ... | Library only, to install it (see below) |
+
+You can also run the steps separately, e.g., `cmake --preset mac-llvm-debug`, then
+`cmake --build --preset mac-llvm-debug`, and `ctest --preset mac-llvm-debug`. IDEs like CLion and VS Code pick up the
+presets automatically.
+
+For settings that only apply to your machine (e.g., the location of MPI or of [COSTA](./docs/costa.md)), create a
+`CMakeUserPresets.json` next to `CMakePresets.json`. It is ignored by git, and its presets can extend ours:
+
+```json
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "my-debug",
+      "inherits": "mac-llvm-debug",
+      "cacheVariables": {
+        "RESHUFFLE_TEST_COSTA": "ON",
+        "CMAKE_PREFIX_PATH": "/path/to/costa/installation"
+      }
+    }
+  ]
+}
+```
+
+#### Without presets
 
 We use [conan](https://conan.io/) as package manager. Thus, in order to correctly install all the dependencies
 required by the library, you need to specify a `conan_provider.cmake` file. We include one in our project, so
@@ -60,30 +106,52 @@ you want to use `reshuffle` with an external project, you will need to install i
 we suggest you take a look at our [Simple reshuffle app](https://github.com/santiagonar1/simple-reshuffle-app) project,
 where we showcase how to easily install `reshuffle` in an external project.
 
-You can also manually install `reshuffle` in your system. For this, use the `-DCMAKE_INSTALL_PREFIX` at configuration
-time to indicate where to install the library. After this, simply run `make install` (or `ninja install` if you are
-using [Ninja](https://ninja-build.org/)).
+The easiest way to install the library is with the `*-install` CMake presets (`mac-llvm-install`,
+`linux-gcc-install` and `linux-clang-install`). They build only the library, in Release, and install it in the
+`install` folder of this repository:
 
-There is an [installation script](install.sh), but this is  **experimental** and might not work for all cases.
+```shell
+cmake --workflow --preset mac-llvm-install
+```
+
+Any setting of the preset can be overridden when configuring. For example, to install somewhere else:
+
+```shell
+cmake --preset mac-llvm-install -DCMAKE_INSTALL_PREFIX=/path/to/install
+cmake --build --preset mac-llvm-install
+```
+
+The same works for the compilers (`-DCMAKE_C_COMPILER=...` and `-DCMAKE_CXX_COMPILER=...`, e.g., your MPI
+wrappers). To also install a Debug build, configure it in a different folder with `-B` and install it in the same
+prefix; the Debug library is installed as `libreshuffle_debug.a` next to the Release one, and CMake projects pick
+the one matching their build type:
+
+```shell
+cmake --preset mac-llvm-install -B build/mac-llvm-install-debug -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=/path/to/install
+cmake --build build/mac-llvm-install-debug --target install
+```
+
+If you install often with the same settings, put them in a preset of your own in `CMakeUserPresets.json` (see
+[Build](#build)).
+
+You can also install `reshuffle` without presets. For this, use the `-DCMAKE_INSTALL_PREFIX` at configuration time to
+indicate where to install the library, and `-DRESHUFFLE_BUILD_TESTS=OFF -DRESHUFFLE_BUILD_DEMOS=OFF
+-DRESHUFFLE_BUILD_BENCHMARKS=OFF` to build only the library. After this, simply run `cmake --build . --target install`.
 
 ### Docker
 
-You can use the `Dockerfile` provided by us to create an image in which to build and run the code. So first, build
-the image:
+If you prefer to build and run the code in a container, take a look at our
+[dockerfiles](https://github.com/santiagonar1/dockerfiles) repository, which contains an up-to-date image with all
+the requirements.
+
+Inside the container, the Linux presets work as usual. Note that since the image uses OpenMPI, we need to allow the
+execution of MPI code as root in order to successfully run the tests. This is done with `--allow-run-as-root`, set via
+the `MPIEXEC_PREFLAGS` variable:
 
 ```shell
-docker build -t reshuffle .
-```
-
-Then you can start it and compile/run the code. Note that since the image uses OpenMPI, we need to allow the execution
-of MPI code as root in order to successfully compile the tests. This is done with the `--allow-run-as-root`, set via
-the `MPIEXEC_PREFLAGS` variable.
-
-```shell
-docker run --rm -it -v .:/reshuffle reshuffle bash
-mkdir /reshuffle/build && cd /reshuffle/build
-cmake -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=conan_provider.cmake -DMPIEXEC_PREFLAGS=--allow-run-as-root ..
-make
+cmake --preset linux-gcc-debug -DMPIEXEC_PREFLAGS=--allow-run-as-root
+cmake --build --preset linux-gcc-debug
+ctest --preset linux-gcc-debug
 ```
 
 ## Usage

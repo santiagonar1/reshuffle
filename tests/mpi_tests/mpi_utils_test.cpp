@@ -2,7 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <mpi.h>
-#include <mpi_utils.hpp>
+#include <reshuffle/mpi_utils.hpp>
 
 #include "aggregate_data.hpp"
 #include "autopas_particle.hpp"

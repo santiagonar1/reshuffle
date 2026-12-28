@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <optional>
 
-#include <rank_id.hpp>
+#include <reshuffle/rank_id.hpp>
 
 #include "grid.hpp"
 

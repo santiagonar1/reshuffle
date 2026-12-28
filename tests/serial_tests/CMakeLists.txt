@@ -4,6 +4,7 @@ include(GoogleTest)
 function(reshuffle_register_test TEST_NAME)
     # create an executable in which the tests will be stored
     add_executable(${TEST_NAME} ${ARGN})
+    reshuffle_enable_warnings(${TEST_NAME})
 
     target_include_directories(${TEST_NAME}
             PRIVATE include
@@ -28,7 +29,7 @@ function(reshuffle_register_test TEST_NAME)
     set_target_properties(${TEST_NAME} PROPERTIES FOLDER tests)
 endfunction()
 
-file(GLOB SOURCES
+file(GLOB SOURCES CONFIGURE_DEPENDS
         *.cpp
 )
 

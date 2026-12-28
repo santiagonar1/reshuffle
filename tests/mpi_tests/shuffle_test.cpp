@@ -1,10 +1,10 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <block_cyclic.hpp>
-#include <block_wise.hpp>
-#include <general_data_distribution.hpp>
-#include <shuffle.hpp>
+#include <reshuffle/block_cyclic.hpp>
+#include <reshuffle/block_wise.hpp>
+#include <reshuffle/general_data_distribution.hpp>
+#include <reshuffle/shuffle.hpp>
 
 #include "aggregate_data.hpp"
 #include "autopas_particle.hpp"

@@ -1,7 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
-#include <processor_grid.hpp>
+#include <reshuffle/processor_grid.hpp>
 
 using namespace reshuffle;
 
