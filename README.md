@@ -21,7 +21,8 @@ features of the language:
 - Clang-21/gcc-15 or newer.
 - [Conan 2](https://docs.conan.io/2/installation.html).
 - ScaLAPACK (if you want to compile the benchmark).
-- [Costa](https://github.com/eth-cscs/COSTA/tree/master) (if you want to compile the benchmark).
+- [COSTA](https://github.com/eth-cscs/COSTA) 2.3.3 (if you want to compile its benchmark). It is downloaded
+  automatically, or see [COSTA](./docs/costa.md) to use a local copy.
 
 ### Build
 

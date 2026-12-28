@@ -59,7 +59,7 @@ if (RESHUFFLE_TEST_SCALAPACK)
 endif ()
 
 if (RESHUFFLE_TEST_COSTA)
-    find_package(costa REQUIRED)
+    include(Costa)
 endif ()
 
 if (RESHUFFLE_PROFILING)
