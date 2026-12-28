@@ -20,10 +20,10 @@ jobs:
         mpi: [ 'openmpi', 'mpich' ]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Clang
-        uses: egor-tensin/setup-clang@v2
+        uses: egor-tensin/setup-clang@c806e5e95b4f097c34622c07201b4aac45d8c897 # v2.3.3
         with:
           version: 21
 
@@ -38,7 +38,7 @@ jobs:
           cmakeVersion: "~3.28.0"
 
       - name: Install Conan
-        uses: conan-io/setup-conan@v1
+        uses: conan-io/setup-conan@2c7f599b76d52302b8e122bf890878e696d4577b # v1.5.1
         with:
           profile_detect: 'false'
 
@@ -70,14 +70,14 @@ jobs:
       # On an exact miss, restore the closest older cache for the same profile, so that only changed packages are built
       - name: Restore Conan packages
         id: conan-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2/p
           key: ${{ steps.conan-cache-key.outputs.key }}
           restore-keys: ${{ steps.conan-cache-key.outputs.prefix }}
 
       - name: Install ${{ matrix.mpi }}
-        uses: mpi4py/setup-mpi@v1
+        uses: mpi4py/setup-mpi@14e030bea3a4c0cce75efaf5777d465dcd4b8810 # v1.4.6
         with:
           mpi: ${{ matrix.mpi }}
 
@@ -101,7 +101,7 @@ jobs:
 
       - name: Upload Conan cache
         if: steps.conan-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2/p
           key: ${{ steps.conan-cache-key.outputs.key }}
