@@ -85,7 +85,7 @@ namespace reshuffle::internal {
         std::vector<RankId> position_in_final_communicator(new_order.size(), -1);
         for (std::size_t i = 0; i < position_in_final_communicator.size(); ++i) {
             const auto r = new_order[i];
-            position_in_final_communicator[r] = i;
+            position_in_final_communicator[r] = static_cast<RankId>(i);
         }
 
         auto reordered_comm_final = MPI_COMM_NULL;
