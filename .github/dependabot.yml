@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Keeps the actions used in .github/workflows up to date, both version tags (e.g. actions/checkout@v6) and commit
+  # hashes (e.g. lukka/get-cmake@<sha> # v4.5.2, where the comment is updated as well)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # One PR for all updates of the week, instead of one per action
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
