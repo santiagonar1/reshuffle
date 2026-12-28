@@ -10,6 +10,7 @@
 #include "utils.hpp"
 
 #include <format>
+#include <utility>
 
 namespace reshuffle {
     template<std::size_t N>
@@ -93,7 +94,7 @@ namespace reshuffle {
         auto replace_block(const MultidimensionalBlock<N> &multidimensional_block,
                            const Block &block, int dim) -> MultidimensionalBlock<N> {
 
-            if (dim < 0 or dim >= N) {
+            if (dim < 0 or std::cmp_greater_equal(dim, N)) {
                 const auto err_msg = std::format("dim must be in [0, {}), but got {}", N, dim);
                 throw std::invalid_argument(err_msg);
             }
@@ -107,7 +108,7 @@ namespace reshuffle {
         auto make_contiguous(const std::vector<MultidimensionalBlock<N>> &blocks, const int dim)
                 -> std::vector<MultidimensionalBlock<N>> {
 
-            if (dim < 0 or dim >= N) {
+            if (dim < 0 or std::cmp_greater_equal(dim, N)) {
                 const auto err_msg = std::format("dim must be in [0, {}), but got {}", N, dim);
                 throw std::invalid_argument(err_msg);
             }

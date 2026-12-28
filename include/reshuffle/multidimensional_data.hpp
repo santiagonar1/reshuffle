@@ -1,6 +1,7 @@
 #ifndef MULTIDIMENSIONAL_DATA_HPP
 #define MULTIDIMENSIONAL_DATA_HPP
 
+#include <utility>
 #include <vector>
 
 #include "mdspan.hpp"
@@ -22,7 +23,8 @@ namespace reshuffle::internal {
         for (std::size_t dim = 0; dim < N; ++dim) {
             const auto start = block[dim].get_interval().get_left_bound();
             const auto finish = start + block[dim].get_interval().get_length();
-            if (start >= data.extent(dim) or finish > data.extent(dim)) {
+            if (start < 0 or std::cmp_greater_equal(start, data.extent(dim)) or
+                std::cmp_greater(finish, data.extent(dim))) {
                 throw std::out_of_range("[check_bounds] Block is out of bounds");
             }
         }

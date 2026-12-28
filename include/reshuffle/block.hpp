@@ -3,6 +3,7 @@
 
 #include <map>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "interval.hpp"
@@ -44,7 +45,8 @@ namespace reshuffle {
         const auto start = block.get_interval().get_left_bound();
         const auto finish = start + block.get_interval().get_length();
 
-        if (start >= data.size() or finish > data.size()) {
+        if (start < 0 or std::cmp_greater_equal(start, data.size()) or
+            std::cmp_greater(finish, data.size())) {
             throw std::out_of_range("[extract_data] Block is out of bounds");
         }
 
