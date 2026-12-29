@@ -73,9 +73,7 @@ namespace reshuffle {
             if (intervals.empty() or intervals.size() == 1) { return true; }
 
             const auto sorted_intervals = sort(intervals);
-            auto pairs = std::views::zip(
-                    std::views::drop(sorted_intervals, 1),
-                    std::views::take(sorted_intervals, sorted_intervals.size() - 1));
+            auto pairs = std::views::zip(std::views::drop(sorted_intervals, 1), sorted_intervals);
 
             return std::ranges::all_of(pairs, [](const auto &pair) {
                 const auto &[one, other] = pair;

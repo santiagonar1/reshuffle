@@ -7,9 +7,7 @@ namespace reshuffle::distribution::internal {
 
         const auto sorted_intervals = reshuffle::internal::sort(intervals);
 
-        auto pairs =
-                std::views::zip(std::views::drop(sorted_intervals, 1),
-                                std::views::take(sorted_intervals, sorted_intervals.size() - 1));
+        auto pairs = std::views::zip(std::views::drop(sorted_intervals, 1), sorted_intervals);
 
         for (const auto &[one, other]: pairs) {
             if (not one.is_contiguous(other)) { return std::pair{one, other}; }
