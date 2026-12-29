@@ -46,7 +46,7 @@ protected:
 
 public:
     template<typename T, typename P>
-    friend std::ostream &operator<<(std::ostream &os, const ParticleBase<T, P> &D);
+    friend std::ostream &operator<<(std::ostream &os, const ParticleBase<T, P> &particle);
 
 
     bool operator==(const ParticleBase &rhs) const {
