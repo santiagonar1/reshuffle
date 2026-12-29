@@ -1,0 +1,116 @@
+name: Demos
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Runs the demos that the tests do not run (the heat transfer demo already runs in its own test), to check that they still
+# work end to end: they must finish without errors. Their output is not checked
+jobs:
+  demos:
+    name: Demos - GCC 15 - ${{ matrix.mpi }}
+    runs-on: ubuntu-26.04
+    env:
+      # Debug, so that libstdc++'s assertions (on by default with GCC 15 without optimizations) catch out of bounds
+      # accesses instead of letting the demos run on with wrong data
+      PRESET: linux-gcc-debug
+      BUILD_TYPE: debug
+    strategy:
+      fail-fast: false
+      matrix:
+        mpi: [ 'openmpi', 'mpich' ]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Installs g++-15 and links gcc/g++/cc/c++ to it in /usr/local/bin, so the linux-gcc preset (gcc/g++) picks it up
+      - name: Install GCC
+        uses: egor-tensin/setup-gcc@e06c44b6df51fa631dbc917dfb0ebcc5cec0aa5b # v2.0.3
+        with:
+          version: 15
+
+      - name: Install CMake
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
+        with:
+          cmakeVersion: "~3.28.0"
+
+      - name: Install Conan
+        uses: conan-io/setup-conan@2c7f599b76d52302b8e122bf890878e696d4577b # v1.5.1
+        with:
+          profile_detect: 'false'
+
+      - name: Generate Conan profile
+        env:
+          CXX: g++
+          CC: gcc
+        run: |
+          conan profile detect --name=default
+
+      # Only a base: at configure, conan_provider.cmake adds a host profile detected from CMake ("auto-cmake") that
+      # overrides the compiler, libstdc++, cppstd (CMAKE_CXX_STANDARD) and build type.
+      # The profile actually used is printed by Conan in the Configure step, under "Profile host"
+      - name: Check Conan profile
+        run: cat ~/.conan2/profiles/default
+
+      # The key changes whenever the binaries would: a different OS image, Conan profile (compiler version), presets
+      # (C++ standard, compiler flags) or set of requirements. The profile lives outside the workspace, so hashFiles()
+      # cannot read it.
+      # The same key as in the GCC tests workflow, so that this job reuses its cache (caches are shared between the
+      # workflows of a branch). This job only restores it: the GCC tests workflow saves it
+      - name: Compute Conan cache key
+        id: conan-cache-key
+        run: |
+          profile_hash=$(sha256sum ~/.conan2/profiles/default | cut -c1-16)
+          echo "prefix=conan-${ImageOS}-gcc15-${BUILD_TYPE}-${profile_hash}-" >> "$GITHUB_OUTPUT"
+          echo "key=conan-${ImageOS}-gcc15-${BUILD_TYPE}-${profile_hash}-${{ hashFiles('conanfile.py', 'CMakePresets.json') }}" >> "$GITHUB_OUTPUT"
+
+      # On an exact miss, restore the closest older cache for the same profile, so that only changed packages are built
+      - name: Restore Conan packages
+        id: conan-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.conan2/p
+          key: ${{ steps.conan-cache-key.outputs.key }}
+          restore-keys: ${{ steps.conan-cache-key.outputs.prefix }}
+
+      - name: Install ${{ matrix.mpi }}
+        uses: mpi4py/setup-mpi@14e030bea3a4c0cce75efaf5777d465dcd4b8810 # v1.4.6
+        with:
+          mpi: ${{ matrix.mpi }}
+
+      - name: ${{ matrix.mpi }} version
+        run: mpirun --version
+
+      - name: Configure
+        run: cmake --preset ${PRESET} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+      # Only the demos (and the library), not the tests and benchmarks
+      - name: Compile
+        run: cmake --build --preset ${PRESET} --target basic_demo.out elastic_demo.out
+
+      # The basic demo needs exactly 4 ranks
+      - name: Run basic demo
+        timeout-minutes: 2
+        run: mpiexec -n 4 build/${PRESET}/demos/basic_demo/basic_demo.out
+
+      # The elastic demo works with up to 5 ranks. Up to 4, so that no oversubscription is needed on the 4-core runners
+      - name: Run elastic demo
+        timeout-minutes: 5
+        run: |
+          for num_ranks in 1 2 3 4; do
+            echo "::group::Elastic demo with ${num_ranks} ranks"
+            mpiexec -n "${num_ranks}" build/${PRESET}/demos/elastic_demo/elastic_demo.out
+            echo "::endgroup::"
+          done
