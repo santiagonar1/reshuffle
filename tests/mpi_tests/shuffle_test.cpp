@@ -42,9 +42,13 @@ TEST(Shuffle, CanShuffleFromOneToMany) {
 TEST(Shuffle, CanShuffleCustomDatatypes) {
     constexpr auto num_global_values = 2;
 
-    const auto values = is_root(MPI_COMM_WORLD)
-                                ? std::vector{AggregateData{"one", 1}, AggregateData{"two", 2}}
-                                : std::vector<AggregateData>();
+    const auto values = [] {
+        auto root_values = std::vector<AggregateData>{};
+        if (is_root(MPI_COMM_WORLD)) {
+            root_values = {AggregateData{"one", 1}, AggregateData{"two", 2}};
+        }
+        return root_values;
+    }();
 
     const auto initial_context = create_context(DataLocationSelector::ONLY_RANK_0,
                                                 CommSelector::ALL_RANKS, num_global_values);

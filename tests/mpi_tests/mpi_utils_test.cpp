@@ -165,10 +165,10 @@ TEST(AsyncSend, CanBeUsedToSendValuesFromOneRankToAnother) {
 }
 
 TEST(AsyncSend, CanBeUsedWithNonFundamentalDatatypes) {
-    auto values = is_root(MPI_COMM_WORLD)
-                          ? std::vector{AggregateData{"one", 1}, AggregateData{"two", 2},
-                                        AggregateData{"three", 3}}
-                          : std::vector<AggregateData>{};
+    auto values = std::vector<AggregateData>{};
+    if (is_root(MPI_COMM_WORLD)) {
+        values = {AggregateData{"one", 1}, AggregateData{"two", 2}, AggregateData{"three", 3}};
+    }
 
     if (is_root(MPI_COMM_WORLD)) {
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
