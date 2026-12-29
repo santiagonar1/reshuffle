@@ -77,11 +77,10 @@ namespace reshuffle {
                     std::views::drop(sorted_intervals, 1),
                     std::views::take(sorted_intervals, sorted_intervals.size() - 1));
 
-            for (const auto &[one, other]: pairs) {
-                if (not one.is_contiguous(other)) { return false; }
-            }
-
-            return true;
+            return std::ranges::all_of(pairs, [](const auto &pair) {
+                const auto &[one, other] = pair;
+                return one.is_contiguous(other);
+            });
         }
     }// namespace internal
 
