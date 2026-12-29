@@ -63,11 +63,15 @@ namespace reshuffle::mpi {
             return std::unexpected(MPIError::RANK_NOT_IN_COMM);
         }
 
-        const auto base_group = get_group(base_comm).value();
-        const auto sub_group = get_sub_group(base_group, ranks);
+        auto base_group = get_group(base_comm).value();
+        auto sub_group = get_sub_group(base_group, ranks);
         auto sub_comm{MPI_COMM_NULL};
 
         MPI_Comm_create_group(base_comm, sub_group, 1, &sub_comm);
+
+        // The new communicator does not need the groups it was created from
+        MPI_Group_free(&sub_group);
+        MPI_Group_free(&base_group);
         return sub_comm;
     }
 
@@ -101,10 +105,10 @@ namespace reshuffle::mpi {
     }
 
     auto is_sub_comm(const MPI_Comm &comm, const MPI_Comm &possible_sub_comm) -> bool {
-        auto const group = get_group(comm);
-        auto const subgroup = get_group(possible_sub_comm);
-
         if (not belongs_to_comm(comm)) { return false; }
+
+        auto group = get_group(comm);
+        auto subgroup = get_group(possible_sub_comm);
 
         auto local_result{false};
         if (group.has_value() and subgroup.has_value()) {
@@ -112,12 +116,16 @@ namespace reshuffle::mpi {
             MPI_Group_intersection(group.value(), subgroup.value(), &intersection);
             int comp;
             MPI_Group_compare(intersection, subgroup.value(), &comp);
+            MPI_Group_free(&intersection);
 
             // check if intersection == sub_comm (meaning that sub_comm is a subset of comm)
             local_result = comp != MPI_UNEQUAL;
         } else {
             local_result = false;
         }
+
+        if (group.has_value()) { MPI_Group_free(&group.value()); }
+        if (subgroup.has_value()) { MPI_Group_free(&subgroup.value()); }
 
         auto is_sub_comm{false};
 
