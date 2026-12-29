@@ -2,14 +2,6 @@
 
 namespace reshuffle::mpi {
     namespace internal {
-        auto enable_mpi_errors_return(MPI_Comm comm) -> MPI_Errhandler {
-            MPI_Errhandler current_errhandler;
-            MPI_Comm_get_errhandler(comm, &current_errhandler);
-            MPI_Comm_set_errhandler(comm, MPI_ERRORS_RETURN);
-
-            return current_errhandler;
-        }
-
         auto get_num_elements(const MPI_Status &status, const MPI_Datatype &datatype) -> int {
             int count{};
             MPI_Get_count(&status, datatype, &count);
@@ -81,18 +73,11 @@ namespace reshuffle::mpi {
         return UniqueGroup{group};
     }
 
-    auto belongs_to_comm(const MPI_Comm &comm) -> bool {
-        int dummy_rank{};
-
-        if (is_comm_null(comm)) { return false; }
-
-        const MPI_Errhandler current_errhandler =
-                internal::enable_mpi_errors_return(MPI_COMM_WORLD);
-        const int err = MPI_Comm_rank(comm, &dummy_rank);
-        MPI_Comm_set_errhandler(MPI_COMM_WORLD, current_errhandler);
-
-        return err == MPI_SUCCESS;
-    }
+    // Whether the calling process is part of comm. MPI only gives a process a handle to a communicator it is part of:
+    // the others get MPI_COMM_NULL (e.g. from MPI_Comm_create_group or MPI_Comm_split). So this only checks that comm
+    // is not MPI_COMM_NULL. An invalid handle (e.g. a copy of a freed communicator) cannot be detected portably: using
+    // one is an error in the program
+    auto belongs_to_comm(const MPI_Comm &comm) -> bool { return not is_comm_null(comm); }
 
     auto get_sub_group(const MPI_Group &group, const std::vector<RankId> &ranks) -> UniqueGroup {
         MPI_Group sub_group;
