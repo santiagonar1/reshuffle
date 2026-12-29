@@ -88,8 +88,9 @@ TEST_F(UniqueHandleTest, MoveConstructionTransfersOwnership) {
         const auto moved = RecordingHandle{std::move(original)};
 
         EXPECT_THAT(moved.get(), Eq(3));
-        // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from state is what this test checks
-        EXPECT_THAT(original.get(), Eq(RecordingTraits::null()));
+        // The moved-from state is what this test checks
+        // cppcheck-suppress accessMoved
+        EXPECT_THAT(original.get(), Eq(RecordingTraits::null()));// NOLINT(bugprone-use-after-move)
         EXPECT_THAT(RecordingTraits::freed, IsEmpty());
     }
     EXPECT_THAT(RecordingTraits::freed, ElementsAre(3));
@@ -99,13 +100,15 @@ TEST_F(UniqueHandleTest, MoveAssignmentFreesCurrentHandleAndTakesTheOther) {
     {
         auto target = RecordingHandle{3};
         auto source = RecordingHandle{4};
+        EXPECT_THAT(target.get(), Eq(3));
 
         target = std::move(source);
 
         EXPECT_THAT(RecordingTraits::freed, ElementsAre(3));
         EXPECT_THAT(target.get(), Eq(4));
-        // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from state is what this test checks
-        EXPECT_THAT(source.get(), Eq(RecordingTraits::null()));
+        // The moved-from state is what this test checks
+        // cppcheck-suppress accessMoved
+        EXPECT_THAT(source.get(), Eq(RecordingTraits::null()));// NOLINT(bugprone-use-after-move)
     }
     EXPECT_THAT(RecordingTraits::freed, ElementsAre(3, 4));
 }

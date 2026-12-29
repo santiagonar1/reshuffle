@@ -38,5 +38,6 @@ jobs:
           cppcheck --enable=warning,style,performance,portability \
           --std=c++20 \
           --inconclusive \
+          --inline-suppr \
           --error-exitcode=1 \
           benchmarks demos include src tests
