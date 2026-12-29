@@ -107,6 +107,28 @@ TEST(GetSubComm, ReturnsErrorIfRequestedRankNotInComm) {
                 Eq(MPIError::RANK_NOT_IN_COMM));
 }
 
+TEST(GetGroup, ReturnsTheGroupOfTheCommunicator) {
+    const auto group = get_group(MPI_COMM_WORLD);
+    ASSERT_TRUE(group.has_value());
+
+    int group_size{};
+    MPI_Group_size(group->get(), &group_size);
+    EXPECT_THAT(group_size, Eq(get_num_ranks(MPI_COMM_WORLD).value()));
+}
+
+TEST(GetGroup, ReturnsErrorIfCommIsNull) {
+    EXPECT_THAT(get_group(MPI_COMM_NULL).error(), Eq(MPIError::COMM_IS_NULL));
+}
+
+TEST(GetSubGroup, ContainsOnlyTheRequestedRanks) {
+    const auto group = get_group(MPI_COMM_WORLD).value();
+    const auto sub_group = get_sub_group(group.get(), std::vector{0});
+
+    int sub_group_size{};
+    MPI_Group_size(sub_group.get(), &sub_group_size);
+    EXPECT_THAT(sub_group_size, Eq(1));
+}
+
 TEST(BelongsToComm, ReturnsTrueIfRankInCommunicator) {
     const auto comm_rank_0 =
             get_sub_comm(MPI_COMM_WORLD, std::vector(1, 0)).value_or(MPI_COMM_NULL);

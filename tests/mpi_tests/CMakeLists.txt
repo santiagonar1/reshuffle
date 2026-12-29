@@ -50,6 +50,7 @@ reshuffle_register_mpi_test(reshuffle_mpi_tests 2
         context_test.cpp
         inter_communicator_test.cpp
         mpi_utils_test.cpp
+        mpi_handle_test.cpp
         shuffle_test.cpp
         rank_information_test.cpp
         malleability_simulator_test.cpp

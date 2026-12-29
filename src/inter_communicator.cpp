@@ -18,19 +18,13 @@ namespace reshuffle::internal {
                                  " to be a sub_communicator");
     }
 
-    auto MPICommDeleter::operator()(const MPI_Comm *comm) const -> void {
-        if (not mpi::is_comm_null(*comm)) {
-            auto comm_to_free = *comm;
-            MPI_Comm_free(&comm_to_free);
-        }
-        delete comm;
-    }
-
     // Collective over comm (nothing to do for MPI_COMM_NULL, on ranks in neither communicator)
-    auto duplicate_comm(const MPI_Comm comm) -> std::unique_ptr<const MPI_Comm, MPICommDeleter> {
+    auto duplicate_comm(const MPI_Comm comm) -> mpi::UniqueComm {
+        if (mpi::is_comm_null(comm)) { return {}; }
+
         auto duplicate = MPI_Comm{MPI_COMM_NULL};
-        if (not mpi::is_comm_null(comm)) { MPI_Comm_dup(comm, &duplicate); }
-        return std::unique_ptr<const MPI_Comm, MPICommDeleter>{new MPI_Comm{duplicate}};
+        MPI_Comm_dup(comm, &duplicate);
+        return mpi::UniqueComm{duplicate};
     }
 
     // TODO: Deal with partially disjoint communicators
@@ -77,7 +71,7 @@ namespace reshuffle::internal {
     }
 
     auto InterCommunicator::get_inter_communicator() const -> MPI_Comm {
-        return *_inter_communicator;
+        return _inter_communicator.get();
     }
 
     auto InterCommunicator::get_inter_comm_rank(const RankId original_rank,

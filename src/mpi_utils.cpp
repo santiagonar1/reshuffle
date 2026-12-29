@@ -63,26 +63,22 @@ namespace reshuffle::mpi {
             return std::unexpected(MPIError::RANK_NOT_IN_COMM);
         }
 
-        auto base_group = get_group(base_comm).value();
-        auto sub_group = get_sub_group(base_group, ranks);
+        const auto base_group = get_group(base_comm).value();
+        const auto sub_group = get_sub_group(base_group.get(), ranks);
         auto sub_comm{MPI_COMM_NULL};
 
-        MPI_Comm_create_group(base_comm, sub_group, 1, &sub_comm);
-
-        // The new communicator does not need the groups it was created from
-        MPI_Group_free(&sub_group);
-        MPI_Group_free(&base_group);
+        MPI_Comm_create_group(base_comm, sub_group.get(), 1, &sub_comm);
         return sub_comm;
     }
 
-    auto get_group(const MPI_Comm &comm) -> std::expected<MPI_Group, MPIError> {
+    auto get_group(const MPI_Comm &comm) -> std::expected<UniqueGroup, MPIError> {
         if (is_comm_null(comm)) { return std::unexpected(MPIError::COMM_IS_NULL); }
         if (not belongs_to_comm(comm)) { return std::unexpected(MPIError::RANK_NOT_IN_COMM); }
 
         MPI_Group group{};
         MPI_Comm_group(comm, &group);
 
-        return group;
+        return UniqueGroup{group};
     }
 
     auto belongs_to_comm(const MPI_Comm &comm) -> bool {
@@ -98,34 +94,29 @@ namespace reshuffle::mpi {
         return err == MPI_SUCCESS;
     }
 
-    auto get_sub_group(const MPI_Group &group, const std::vector<RankId> &ranks) -> MPI_Group {
+    auto get_sub_group(const MPI_Group &group, const std::vector<RankId> &ranks) -> UniqueGroup {
         MPI_Group sub_group;
         MPI_Group_incl(group, static_cast<int>(ranks.size()), ranks.data(), &sub_group);
-        return sub_group;
+        return UniqueGroup{sub_group};
     }
 
     auto is_sub_comm(const MPI_Comm &comm, const MPI_Comm &possible_sub_comm) -> bool {
         if (not belongs_to_comm(comm)) { return false; }
 
-        auto group = get_group(comm);
-        auto subgroup = get_group(possible_sub_comm);
+        const auto group = get_group(comm);
+        const auto subgroup = get_group(possible_sub_comm);
 
         auto local_result{false};
         if (group.has_value() and subgroup.has_value()) {
-            MPI_Group intersection;
-            MPI_Group_intersection(group.value(), subgroup.value(), &intersection);
+            MPI_Group raw_intersection;
+            MPI_Group_intersection(group->get(), subgroup->get(), &raw_intersection);
+            const auto intersection = UniqueGroup{raw_intersection};
             int comp;
-            MPI_Group_compare(intersection, subgroup.value(), &comp);
-            MPI_Group_free(&intersection);
+            MPI_Group_compare(intersection.get(), subgroup->get(), &comp);
 
             // check if intersection == sub_comm (meaning that sub_comm is a subset of comm)
             local_result = comp != MPI_UNEQUAL;
-        } else {
-            local_result = false;
         }
-
-        if (group.has_value()) { MPI_Group_free(&group.value()); }
-        if (subgroup.has_value()) { MPI_Group_free(&subgroup.value()); }
 
         auto is_sub_comm{false};
 

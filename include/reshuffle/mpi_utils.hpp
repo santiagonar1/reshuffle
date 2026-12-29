@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "concepts.hpp"
+#include "mpi_handle.hpp"
 #include "rank_id.hpp"
 #include "serialize.hpp"
 #include "utils.hpp"
@@ -68,12 +69,12 @@ namespace reshuffle::mpi {
     [[nodiscard]] auto get_sub_comm(const MPI_Comm &base_comm, const std::vector<RankId> &ranks)
             -> std::expected<MPI_Comm, MPIError>;
 
-    [[nodiscard]] auto get_group(const MPI_Comm &comm) -> std::expected<MPI_Group, MPIError>;
+    [[nodiscard]] auto get_group(const MPI_Comm &comm) -> std::expected<UniqueGroup, MPIError>;
 
     [[nodiscard]] auto belongs_to_comm(const MPI_Comm &comm) -> bool;
 
     [[nodiscard]] auto get_sub_group(const MPI_Group &group, const std::vector<RankId> &ranks)
-            -> MPI_Group;
+            -> UniqueGroup;
 
     [[nodiscard]] auto is_sub_comm(const MPI_Comm &comm, const MPI_Comm &possible_sub_comm) -> bool;
 
