@@ -188,8 +188,7 @@ namespace reshuffle::mpi {
                                                           num_values_to_send_myself};
             num_values_serialized += num_values_per_rank[root];
 
-            for (std::size_t i = static_cast<std::size_t>(root) + 1; i < num_values_per_rank.size();
-                 ++i) {
+            for (RankId i = root + 1; i < num_ranks; ++i) {
                 const auto bytes = reshuffle::internal::serialize(
                         values.subspan(num_values_serialized, num_values_per_rank[i]));
                 bytes_per_rank[i] = static_cast<int>(bytes.size());
