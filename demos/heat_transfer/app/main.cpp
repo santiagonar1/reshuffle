@@ -158,6 +158,7 @@ auto get_processor_grid(const unsigned int num_ranks) -> reshuffle::ProcessorGri
     return reshuffle::ProcessorGrid{dimensions};
 }
 
+// NOLINTNEXTLINE(misc-misplaced-const)
 auto get_cartesian_comm(const MPI_Comm base_comm, const reshuffle::ProcessorGrid<2> processor_grid)
         -> std::expected<MPI_Comm, GetCartesianCommError> {
     constexpr auto num_dimensions = 2;
@@ -178,6 +179,7 @@ auto get_cartesian_comm(const MPI_Comm base_comm, const reshuffle::ProcessorGrid
     return cartesian_comm;
 }
 
+// NOLINTNEXTLINE(misc-misplaced-const)
 auto get_comm(const unsigned int num_ranks, const MPI_Comm base_comm)
         -> std::expected<MPI_Comm, GetCommError> {
     if (num_ranks == 0) { return std::unexpected(GetCommError::INVALID_NUM_RANKS); }
@@ -242,6 +244,7 @@ auto scatter_from_root(const heat::Grid &global_grid,
 }
 
 auto gather_in_root(const heat::Grid &local_grid, const reshuffle::Dimensions<2> &global_dimensions,
+                    // NOLINTNEXTLINE(misc-misplaced-const)
                     const MPI_Comm comm) -> heat::Grid {
     const auto processor = heat::ProcessorInfo{comm};
 
@@ -262,6 +265,7 @@ auto gather_in_root(const heat::Grid &local_grid, const reshuffle::Dimensions<2>
 }
 
 auto gather_in_root(const heat::RankGrid &local_grid,
+                    // NOLINTNEXTLINE(misc-misplaced-const)
                     const reshuffle::Dimensions<2> &global_dimensions, const MPI_Comm comm)
         -> heat::RankGrid {
     if (not reshuffle::mpi::belongs_to_comm(comm)) { return {}; }

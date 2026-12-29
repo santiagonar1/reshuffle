@@ -94,6 +94,7 @@ auto simulate_adaptation(const int num_active_ranks) -> MPI_Comm {
     return reshuffle::mpi::get_sub_comm(MPI_COMM_WORLD, active_ranks).value();
 }
 
+// NOLINTNEXTLINE(misc-misplaced-const)
 auto decomposition_header(const MPI_Comm comm, const std::array<char, 5> &rank_to_char)
         -> std::string {
     const auto num_ranks = reshuffle::mpi::get_num_ranks(comm).value();

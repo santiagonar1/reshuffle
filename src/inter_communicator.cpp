@@ -19,6 +19,7 @@ namespace reshuffle::internal {
     }
 
     // Collective over comm (nothing to do for MPI_COMM_NULL, on ranks in neither communicator)
+    // NOLINTNEXTLINE(misc-misplaced-const)
     auto duplicate_comm(const MPI_Comm comm) -> mpi::UniqueComm {
         if (mpi::is_comm_null(comm)) { return {}; }
 
@@ -29,6 +30,7 @@ namespace reshuffle::internal {
 
     // TODO: Deal with partially disjoint communicators
     //InterCommunicator enables communication between ranks with different MPI_Comm
+    // NOLINTNEXTLINE(misc-misplaced-const)
     InterCommunicator::InterCommunicator(const MPI_Comm initial_comm, const MPI_Comm final_comm)
         : _inter_communicator{duplicate_comm(create_inter_communicator(initial_comm, final_comm))} {
         // If this is called from a rank in neither of the communicators, skip initialization

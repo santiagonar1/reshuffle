@@ -498,6 +498,7 @@ namespace heat {
         throw std::runtime_error("Invalid location");
     }
 
+    // NOLINTNEXTLINE(misc-misplaced-const)
     auto exchange_ghost_layers(const Grid &grid, const MPI_Comm cartesian_comm) -> Grid {
         const auto processor = heat::ProcessorInfo{cartesian_comm};
 
