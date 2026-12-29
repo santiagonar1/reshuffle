@@ -85,7 +85,7 @@ namespace reshuffle::distribution {
                 -> std::array<std::vector<Block>, N> {
             auto blocks = std::array<std::vector<Block>, N>{};
             const auto processor_dimensions = processor_grid.get_dimensions();
-            for (int i = 0; i < N; ++i) {
+            for (std::size_t i = 0; i < N; ++i) {
                 blocks[i] = create_evenly_blocks(num_values[i], processor_dimensions[i]);
             }
             return blocks;

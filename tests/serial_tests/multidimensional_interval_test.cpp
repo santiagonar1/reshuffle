@@ -9,7 +9,11 @@ using namespace reshuffle::internal;
 using testing::UnorderedElementsAreArray;
 
 TEST(MultidimensionalInterval, IsComposedOfIntervals) {
-    const auto interval = MultidimensionalInterval{Interval{0, 2}, Interval{0, 2}};
+    const auto interval = MultidimensionalInterval{Interval{0, 2}, Interval{1, 3}};
+
+    ASSERT_EQ(interval.size(), 2);
+    EXPECT_EQ(interval[0], (Interval{0, 2}));
+    EXPECT_EQ(interval[1], (Interval{1, 3}));
 }
 
 TEST(ToUnidimensionalIntervals, DecomposeMultidimensionalInterval) {

@@ -2,6 +2,7 @@
 #include <mpi.h>
 #include <print>
 #include <ranges>
+#include <utility>
 #include <vector>
 
 #include <reshuffle/block_wise.hpp>
@@ -66,7 +67,7 @@ int main() {
     }
 
     auto matrix = global_matrix;
-    for (auto i = 1; i < contexts.size(); ++i) {
+    for (std::size_t i = 1; i < contexts.size(); ++i) {
         const auto [new_values, new_dimensions] =
                 reshuffle::shuffle(matrix, contexts[i - 1], contexts[i]);
         matrix = to_matrix(new_values, new_dimensions).value();
@@ -100,7 +101,7 @@ auto init_matrix(const int num_rows, const int num_columns) -> Matrix {
 auto to_matrix(const std::vector<int> &values, const reshuffle::Dimensions<2> &dimensions)
         -> std::expected<Matrix, ToGridError> {
 
-    if (reshuffle::internal::calc_total_num_values(dimensions) != values.size()) {
+    if (std::cmp_not_equal(reshuffle::internal::calc_total_num_values(dimensions), values.size())) {
         return std::unexpected(ToGridError::MISMATCH_DIMENSIONS_AND_NUM_VALUES);
     }
 

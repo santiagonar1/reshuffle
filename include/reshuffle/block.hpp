@@ -3,6 +3,7 @@
 
 #include <map>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "interval.hpp"
@@ -13,14 +14,13 @@ namespace reshuffle {
     class Block {
     public:
         Block();
-        Block(const Interval &interval, RankId owner);
+        Block(Interval interval, RankId owner);
 
         [[nodiscard]] auto get_interval() const -> const Interval &;
         [[nodiscard]] auto get_owner() const -> RankId;
         [[nodiscard]] auto get_num_elements() const -> int;
 
         [[nodiscard]] auto operator==(const Block &other) const -> bool;
-        auto operator=(const Block &other) -> Block &;
         [[nodiscard]] auto operator<=>(const Block &other) const -> std::strong_ordering;
 
 
@@ -45,7 +45,8 @@ namespace reshuffle {
         const auto start = block.get_interval().get_left_bound();
         const auto finish = start + block.get_interval().get_length();
 
-        if (start >= data.size() or finish > data.size()) {
+        if (start < 0 or std::cmp_greater_equal(start, data.size()) or
+            std::cmp_greater(finish, data.size())) {
             throw std::out_of_range("[extract_data] Block is out of bounds");
         }
 

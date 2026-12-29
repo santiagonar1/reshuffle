@@ -17,7 +17,7 @@ namespace reshuffle {
         [[nodiscard]] auto to_unidimensional_intervals(const MultidimensionalInterval<N> &interval)
                 -> std::vector<Interval> {
             auto unidimensional_intervals = std::vector<Interval>{};
-            for (int dim = 0; dim < N; ++dim) {
+            for (std::size_t dim = 0; dim < N; ++dim) {
                 unidimensional_intervals.emplace_back(interval[dim]);
             }
             return unidimensional_intervals;
@@ -32,7 +32,7 @@ namespace reshuffle {
             auto unidimensional_intervals = std::array<std::vector<Interval>, N>{};
 
             for (const auto &multidimensional_interval: intervals) {
-                for (int dim = 0; dim < N; ++dim) {
+                for (std::size_t dim = 0; dim < N; ++dim) {
                     unidimensional_intervals[dim].emplace_back(multidimensional_interval[dim]);
                 }
             }

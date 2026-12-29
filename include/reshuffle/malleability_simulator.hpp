@@ -27,6 +27,7 @@ namespace reshuffle::mpi {
                 -> std::expected<std::pair<MPI_Comm &, RankStatus>, RequestAdaptationError>;
 
     private:
+        // NOLINTNEXTLINE(misc-misplaced-const)
         const MPI_Comm _base_comm;
         MPI_Comm _current_comm;
     };

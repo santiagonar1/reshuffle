@@ -20,7 +20,8 @@ namespace reshuffle::internal {
                              const Context<Extents::rank()> &final_context);
         ~GeneralDataExchanger() override = default;
 
-        auto exchange() const -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> override;
+        [[nodiscard]] auto exchange() const
+                -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> override;
 
     private:
         auto
@@ -72,7 +73,6 @@ namespace reshuffle::internal {
             -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> {
         PROFILE_SCOPE_NAMED("exchange_values");
 
-        constexpr auto N = Extents::rank();
         const auto initial_processor_grid =
                 _initial_context.get_distribution().get_processor_grid();
         const auto final_processor_grid = _final_context.get_distribution().get_processor_grid();
@@ -103,7 +103,7 @@ namespace reshuffle::internal {
             const auto send_to_myself = send_to_myself_optional.value();
             auto blocks_from_source =
                     blocks_to_receive | std::views::filter([inter_comm_rank, initial_processor_grid,
-                                                            inter_communicator](auto block) {
+                                                            &inter_communicator](auto block) {
                         return initial_processor_grid.get_processor_id(
                                        get_owner_coordinates(block)) ==
                                inter_communicator.get_initial_comm_rank(inter_comm_rank);
@@ -124,7 +124,7 @@ namespace reshuffle::internal {
 
             auto blocks_from_source =
                     blocks_to_receive | std::views::filter([source, initial_processor_grid,
-                                                            inter_communicator](auto block) {
+                                                            &inter_communicator](auto block) {
                         return initial_processor_grid.get_processor_id(get_owner_coordinates(
                                        block)) == inter_communicator.get_initial_comm_rank(source);
                     });

@@ -86,6 +86,7 @@ inline auto create_context(const DataLocationSelector &data_location,
     return create_context(data_location, comm, num_global_values);
 }
 
+// NOLINTNEXTLINE(misc-misplaced-const)
 inline auto create_context(const DataLocationSelector &data_location, const MPI_Comm comm,
                            const int num_global_values) -> reshuffle::Context<1> {
     switch (data_location) {

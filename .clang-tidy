@@ -1,4 +1,6 @@
 # Generated from CLion Inspection settings
+# performance-prefer-single-char-overloads is the new name of performance-faster-string-find (clang-tidy 23). Both are
+# listed: older versions do not know the new name, and clang-tidy 23 warns about the old one only if listed alone
 ---
 Checks: '-*,
 bugprone-argument-comment,
@@ -117,6 +119,7 @@ performance-move-const-arg,
 performance-move-constructor-init,
 performance-no-automatic-move,
 performance-noexcept-move-constructor,
+performance-prefer-single-char-overloads,
 performance-trivially-destructible,
 performance-type-promotion-in-math-fn,
 performance-unnecessary-copy-initialization,

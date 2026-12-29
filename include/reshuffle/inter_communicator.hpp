@@ -1,6 +1,7 @@
 #ifndef INTER_COMMUNICATOR_HPP
 #define INTER_COMMUNICATOR_HPP
 
+#include "mpi_handle.hpp"
 #include "rank_id.hpp"
 
 #include <map>
@@ -28,9 +29,13 @@ namespace reshuffle::internal {
         [[nodiscard]] auto get_final_comm_rank() const -> std::optional<RankId>;
 
     private:
-        const MPI_Comm _inter_communicator;
-        const MPI_Comm _initial_comm;
-        const MPI_Comm _final_comm;
+        // A duplicate (MPI_Comm_dup) of the larger of the two communicators, owned by this object and freed with it.
+        // The exchange sends and receives on it with MPI_ANY_SOURCE and MPI_ANY_TAG, so on the
+        // user's communicator it could take messages that are not its own: the user's (e.g. a halo exchange started by
+        // a rank that already finished the exchange), or those of the next exchange. Messages on a duplicate can only
+        // match messages on that same duplicate, and every InterCommunicator has its own. MPI_COMM_NULL on ranks in
+        // neither communicator
+        mpi::UniqueComm _inter_communicator;
         std::map<RankId, RankId> _inter_comm_to_initial_comm;
         std::map<RankId, RankId> _inter_comm_to_final_comm;
         std::map<RankId, RankId> _initial_comm_to_inter_comm;

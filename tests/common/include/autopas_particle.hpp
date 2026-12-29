@@ -16,8 +16,8 @@ template<typename floatType, typename idType>
 class ParticleBase {
 public:
     ParticleBase()
-        : _r({0.0, 0.0, 0.0}), _v({0., 0., 0.}), _f({0.0, 0.0, 0.0}), _id(0),
-          _ownershipState(OwnershipState::owned), _rAtRebuild({0.0, 0.0, 0.0}) {}
+        : _r({0.0, 0.0, 0.0}), _rAtRebuild({0.0, 0.0, 0.0}), _v({0., 0., 0.}), _f({0.0, 0.0, 0.0}),
+          _id(0), _ownershipState(OwnershipState::owned) {}
 
     /**
    * Constructor of the Particle class.
@@ -28,8 +28,8 @@ public:
    */
     ParticleBase(const std::array<double, 3> &r, const std::array<double, 3> &v, idType id,
                  OwnershipState ownershipState = OwnershipState::owned)
-        : _r(r), _v(v), _f({0.0, 0.0, 0.0}), _id(id), _ownershipState(ownershipState),
-          _rAtRebuild(r) {}
+        : _r(r), _rAtRebuild(r), _v(v), _f({0.0, 0.0, 0.0}), _id(id),
+          _ownershipState(ownershipState) {}
 
     /**
    * Destructor of ParticleBase class
@@ -46,7 +46,7 @@ protected:
 
 public:
     template<typename T, typename P>
-    friend std::ostream &operator<<(std::ostream &os, const ParticleBase<T, P> &D);
+    friend std::ostream &operator<<(std::ostream &os, const ParticleBase<T, P> &particle);
 
 
     bool operator==(const ParticleBase &rhs) const {

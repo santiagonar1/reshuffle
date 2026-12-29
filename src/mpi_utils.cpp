@@ -2,14 +2,6 @@
 
 namespace reshuffle::mpi {
     namespace internal {
-        auto enable_mpi_errors_return(MPI_Comm comm) -> MPI_Errhandler {
-            MPI_Errhandler current_errhandler;
-            MPI_Comm_get_errhandler(comm, &current_errhandler);
-            MPI_Comm_set_errhandler(comm, MPI_ERRORS_RETURN);
-
-            return current_errhandler;
-        }
-
         auto get_num_elements(const MPI_Status &status, const MPI_Datatype &datatype) -> int {
             int count{};
             MPI_Get_count(&status, datatype, &count);
@@ -64,59 +56,51 @@ namespace reshuffle::mpi {
         }
 
         const auto base_group = get_group(base_comm).value();
-        const auto sub_group = get_sub_group(base_group, ranks);
+        const auto sub_group = get_sub_group(base_group.get(), ranks);
         auto sub_comm{MPI_COMM_NULL};
 
-        MPI_Comm_create_group(base_comm, sub_group, 1, &sub_comm);
+        MPI_Comm_create_group(base_comm, sub_group.get(), 1, &sub_comm);
         return sub_comm;
     }
 
-    auto get_group(const MPI_Comm &comm) -> std::expected<MPI_Group, MPIError> {
+    auto get_group(const MPI_Comm &comm) -> std::expected<UniqueGroup, MPIError> {
         if (is_comm_null(comm)) { return std::unexpected(MPIError::COMM_IS_NULL); }
         if (not belongs_to_comm(comm)) { return std::unexpected(MPIError::RANK_NOT_IN_COMM); }
 
         MPI_Group group{};
         MPI_Comm_group(comm, &group);
 
-        return group;
+        return UniqueGroup{group};
     }
 
-    auto belongs_to_comm(const MPI_Comm &comm) -> bool {
-        int dummy_rank{};
+    // Whether the calling process is part of comm. MPI only gives a process a handle to a communicator it is part of:
+    // the others get MPI_COMM_NULL (e.g. from MPI_Comm_create_group or MPI_Comm_split). So this only checks that comm
+    // is not MPI_COMM_NULL. An invalid handle (e.g. a copy of a freed communicator) cannot be detected portably: using
+    // one is an error in the program
+    auto belongs_to_comm(const MPI_Comm &comm) -> bool { return not is_comm_null(comm); }
 
-        if (is_comm_null(comm)) { return false; }
-
-        const MPI_Errhandler current_errhandler =
-                internal::enable_mpi_errors_return(MPI_COMM_WORLD);
-        const int err = MPI_Comm_rank(comm, &dummy_rank);
-        MPI_Comm_set_errhandler(MPI_COMM_WORLD, current_errhandler);
-
-        return err == MPI_SUCCESS;
-    }
-
-    auto get_sub_group(const MPI_Group &group, const std::vector<RankId> &ranks) -> MPI_Group {
+    auto get_sub_group(const MPI_Group &group, const std::vector<RankId> &ranks) -> UniqueGroup {
         MPI_Group sub_group;
         MPI_Group_incl(group, static_cast<int>(ranks.size()), ranks.data(), &sub_group);
-        return sub_group;
+        return UniqueGroup{sub_group};
     }
 
     auto is_sub_comm(const MPI_Comm &comm, const MPI_Comm &possible_sub_comm) -> bool {
-        auto const group = get_group(comm);
-        auto const subgroup = get_group(possible_sub_comm);
-
         if (not belongs_to_comm(comm)) { return false; }
+
+        const auto group = get_group(comm);
+        const auto subgroup = get_group(possible_sub_comm);
 
         auto local_result{false};
         if (group.has_value() and subgroup.has_value()) {
-            MPI_Group intersection;
-            MPI_Group_intersection(group.value(), subgroup.value(), &intersection);
+            MPI_Group raw_intersection;
+            MPI_Group_intersection(group->get(), subgroup->get(), &raw_intersection);
+            const auto intersection = UniqueGroup{raw_intersection};
             int comp;
-            MPI_Group_compare(intersection, subgroup.value(), &comp);
+            MPI_Group_compare(intersection.get(), subgroup->get(), &comp);
 
             // check if intersection == sub_comm (meaning that sub_comm is a subset of comm)
             local_result = comp != MPI_UNEQUAL;
-        } else {
-            local_result = false;
         }
 
         auto is_sub_comm{false};

@@ -65,7 +65,7 @@ namespace reshuffle::distribution {
     auto BlockCyclic<N>::is_block_wise() const -> bool {
         const auto num_processors_per_dimension = _processor_grid.get_dimensions();
         const auto num_blocks_per_dimension = get_num_blocks_per_dimension();
-        for (int dim = 0; dim < N; ++dim) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
             if (num_blocks_per_dimension[dim] != num_processors_per_dimension[dim] and
                 num_processors_per_dimension[dim] != 1) {
                 return false;
@@ -77,7 +77,7 @@ namespace reshuffle::distribution {
     template<std::size_t N>
     auto BlockCyclic<N>::get_num_blocks_per_dimension() const -> Dimensions<N> {
         auto num_blocks_per_dimension = Dimensions<N>{};
-        for (int i = 0; i < N; ++i) {
+        for (std::size_t i = 0; i < N; ++i) {
             const auto num_blocks =
                     std::ceil(static_cast<double>(_num_global_values[i]) / _block_sizes[i]);
             num_blocks_per_dimension[i] = static_cast<int>(num_blocks);
@@ -98,7 +98,7 @@ namespace reshuffle::distribution {
             PROFILE_SCOPE_NAMED("create_blocks_nd");
             auto blocks = std::array<std::vector<Block>, N>{};
             const auto processor_dimensions = processor_grid.get_dimensions();
-            for (int i = 0; i < N; ++i) {
+            for (std::size_t i = 0; i < N; ++i) {
                 blocks[i] = create_blocks(num_values[i], block_size[i], processor_dimensions[i]);
             }
             return blocks;

@@ -7,8 +7,10 @@ function(compile_benchmark benchmark_name)
             PRIVATE reshuffle
             PRIVATE benchmark::benchmark
     )
+    # tests/common/include holds test data types shared with the MPI tests (e.g. autopas_particle.hpp)
     target_include_directories(${benchmark_name}.out
             PRIVATE include
+            PRIVATE ${PROJECT_SOURCE_DIR}/tests/common/include
     )
 endfunction()
 

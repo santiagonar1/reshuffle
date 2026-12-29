@@ -36,7 +36,7 @@ namespace reshuffle::internal {
     auto get_coordinates_origin(const MultidimensionalOverlay<N> &multidimensional_overlay)
             -> Coordinates<N> {
         auto coordinates = Coordinates<N>{};
-        for (int dim = 0; dim < N; ++dim) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
             coordinates[dim] = multidimensional_overlay[dim].id_origin;
         }
         return coordinates;
@@ -46,7 +46,7 @@ namespace reshuffle::internal {
     auto get_coordinates_target(const MultidimensionalOverlay<N> &multidimensional_overlay)
             -> Coordinates<N> {
         auto coordinates = Coordinates<N>{};
-        for (int dim = 0; dim < N; ++dim) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
             coordinates[dim] = multidimensional_overlay[dim].id_target;
         }
         return coordinates;
@@ -57,7 +57,7 @@ namespace reshuffle::internal {
     get_multidimensional_block_origin(const MultidimensionalOverlay<N> &multidimensional_overlay)
             -> MultidimensionalBlock<N> {
         auto multidimensional_block = MultidimensionalBlock<N>{};
-        for (int dim = 0; dim < N; ++dim) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
             multidimensional_block[dim] = Block{multidimensional_overlay[dim].interval,
                                                 multidimensional_overlay[dim].id_origin};
         }
@@ -69,7 +69,7 @@ namespace reshuffle::internal {
     get_multidimensional_block_target(const MultidimensionalOverlay<N> &multidimensional_overlay)
             -> MultidimensionalBlock<N> {
         auto multidimensional_block = MultidimensionalBlock<N>{};
-        for (int dim = 0; dim < N; ++dim) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
             multidimensional_block[dim] = Block{multidimensional_overlay[dim].interval,
                                                 multidimensional_overlay[dim].id_target};
         }

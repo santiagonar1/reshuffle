@@ -3,36 +3,7 @@ find_package(MPI REQUIRED MODULE)
 
 include(GoogleTest)
 
-# mpiexec flags that allow starting more ranks than there are cores, e.g., the 6-rank test on a 4-core CI runner. Only
-# Open MPI needs them (it refuses to oversubscribe by default); MPICH-based implementations oversubscribe by default.
-# Open MPI is detected at compile time, from the OPEN_MPI macro its mpi.h defines (parsing `mpiexec --version` is not
-# reliable: some packaged builds print an error instead of the version).
-# Override with -DRESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS="<flags>" (a ;-separated list), or set it empty for no flags
-if (NOT DEFINED RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS)
-    include(CheckCXXSourceCompiles)
-    include(CMakePushCheckState)
-    cmake_push_check_state(RESET)
-    set(CMAKE_REQUIRED_LIBRARIES MPI::MPI_CXX)
-    set(CMAKE_REQUIRED_QUIET ON)
-    check_cxx_source_compiles([[
-        #include <mpi.h>
-        #ifndef OPEN_MPI
-        #error "not Open MPI"
-        #endif
-        int main() { return 0; }
-    ]] RESHUFFLE_MPI_IS_OPEN_MPI)
-    cmake_pop_check_state()
-    if (RESHUFFLE_MPI_IS_OPEN_MPI)
-        message(STATUS "MPI tests: Open MPI detected (from mpi.h)")
-        set(reshuffle_oversubscribe_default "--map-by;:OVERSUBSCRIBE")
-    else ()
-        message(STATUS "MPI tests: not Open MPI (from mpi.h)")
-        set(reshuffle_oversubscribe_default "")
-    endif ()
-    set(RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS "${reshuffle_oversubscribe_default}" CACHE STRING
-            "mpiexec flags that allow more ranks than cores in the MPI tests (default: detected for Open MPI)")
-endif ()
-message(STATUS "MPI tests: oversubscribe flags for mpiexec: '${RESHUFFLE_MPIEXEC_OVERSUBSCRIBE_FLAGS}'")
+include(MpiexecFlags)
 
 function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
     set(TEST_NAME "${TEST_BASENAME}.${NUM_CORES}cores")
@@ -40,8 +11,10 @@ function(reshuffle_register_mpi_test TEST_BASENAME NUM_CORES)
     add_executable(${TEST_NAME} ${ARGN} main.cpp)
     reshuffle_enable_warnings(${TEST_NAME})
 
+    # tests/common/include holds test data types shared with the benchmarks (e.g. autopas_particle.hpp)
     target_include_directories(${TEST_NAME}
             PRIVATE include
+            PRIVATE ${PROJECT_SOURCE_DIR}/tests/common/include
     )
 
     # link the Google test infrastructure, mocking library, and a default main function to
@@ -77,6 +50,7 @@ reshuffle_register_mpi_test(reshuffle_mpi_tests 2
         context_test.cpp
         inter_communicator_test.cpp
         mpi_utils_test.cpp
+        mpi_handle_test.cpp
         shuffle_test.cpp
         rank_information_test.cpp
         malleability_simulator_test.cpp

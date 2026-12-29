@@ -19,12 +19,12 @@ TEST(InitializeGrid, InitializesBoundaryTo100) {
     const auto grid = initialize_grid(2, 3);
     const auto [num_rows, num_columns] = get_dimensions(grid);
 
-    for (auto i = 0; i < num_rows; i++) {
+    for (std::size_t i = 0; i < num_rows; i++) {
         EXPECT_THAT(grid[i][0], Eq(100));
         EXPECT_THAT(grid[i][num_columns - 1], Eq(100));
     }
 
-    for (auto j = 0; j < num_columns; j++) {
+    for (std::size_t j = 0; j < num_columns; j++) {
         EXPECT_THAT(grid[0][j], Eq(100));
         EXPECT_THAT(grid[num_rows - 1][j], Eq(100));
     }
@@ -34,8 +34,8 @@ TEST(InitializeGrid, InitializesInnerCellsTo0) {
     const auto grid = initialize_grid(2, 3);
     const auto [num_rows, num_columns] = get_dimensions(grid);
 
-    for (auto i = 1; i < num_rows - 1; i++) {
-        for (auto j = 1; j < num_columns - 1; j++) { EXPECT_THAT(grid[i][j], Eq(0)); }
+    for (std::size_t i = 1; i < num_rows - 1; i++) {
+        for (std::size_t j = 1; j < num_columns - 1; j++) { EXPECT_THAT(grid[i][j], Eq(0)); }
     }
 }
 

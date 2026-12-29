@@ -4,20 +4,26 @@ on:
   push:
     branches:
       - main
-      - develop
   pull_request:
     types: [ opened, synchronize, reopened ]
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   cppcheck:
     name: cppcheck
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install cppcheck
         run: |
@@ -27,10 +33,92 @@ jobs:
       - name: Check cppcheck version
         run: cppcheck --version
 
+      # funcArgNamesDifferent is off: newer versions (e.g., 2.23) misread a declaration with a trailing return type
+      # (`auto operator<<(...) -> std::ostream &;`) and report it. clang-tidy covers the same check
+      # (readability-inconsistent-declaration-parameter-name)
       - name: Run cppcheck
         run: |
           cppcheck --enable=warning,style,performance,portability \
           --std=c++20 \
           --inconclusive \
+          --inline-suppr \
+          --suppress=funcArgNamesDifferent \
           --error-exitcode=1 \
           benchmarks demos include src tests
+
+  clang-tidy:
+    name: clang-tidy - ${{ matrix.mpi }}
+    runs-on: ubuntu-26.04
+    env:
+      PRESET: linux-gcc-debug
+      BUILD_TYPE: debug
+    strategy:
+      fail-fast: false
+      matrix:
+        mpi: [ 'openmpi', 'mpich' ] # We need to test both, as reports might differ between them.
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install GCC
+        uses: egor-tensin/setup-gcc@e06c44b6df51fa631dbc917dfb0ebcc5cec0aa5b # v2.0.3
+        with:
+          version: 15
+
+      - name: Install clang-tidy
+        uses: aminya/setup-cpp@3006fc52cbd7f8c3cfe211a20e77b9c096d0a010 # v1.11.0
+        with:
+          clang-tidy: 23
+
+      - name: clang-tidy version
+        run: clang-tidy --version
+
+      - name: Install CMake
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
+        with:
+          cmakeVersion: "~3.28.0"
+
+      - name: Install Conan
+        uses: conan-io/setup-conan@2c7f599b76d52302b8e122bf890878e696d4577b # v1.5.1
+        with:
+          profile_detect: 'false'
+
+      - name: Generate Conan profile
+        env:
+          CXX: g++
+          CC: gcc
+        run: |
+          conan profile detect --name=default
+
+      - name: Check Conan profile
+        run: cat ~/.conan2/profiles/default
+
+      - name: Compute Conan cache key
+        id: conan-cache-key
+        run: |
+          profile_hash=$(sha256sum ~/.conan2/profiles/default | cut -c1-16)
+          echo "prefix=conan-${ImageOS}-gcc15-${BUILD_TYPE}-${profile_hash}-" >> "$GITHUB_OUTPUT"
+          echo "key=conan-${ImageOS}-gcc15-${BUILD_TYPE}-${profile_hash}-${{ hashFiles('conanfile.py', 'CMakePresets.json') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Conan packages
+        id: conan-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.conan2/p
+          key: ${{ steps.conan-cache-key.outputs.key }}
+          restore-keys: ${{ steps.conan-cache-key.outputs.prefix }}
+
+      - name: Install ${{ matrix.mpi }}
+        uses: mpi4py/setup-mpi@14e030bea3a4c0cce75efaf5777d465dcd4b8810 # v1.4.6
+        with:
+          mpi: ${{ matrix.mpi }}
+
+      - name: ${{ matrix.mpi }} version
+        run: mpirun --version
+
+      - name: Configure
+        run: cmake --preset ${PRESET} -DRESHUFFLE_CLANG_TIDY=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+      # -k 0 keeps compiling after a failure, so that all findings are reported, not only those of the first file
+      - name: Compile
+        run: cmake --build --preset ${PRESET} -- -k 0

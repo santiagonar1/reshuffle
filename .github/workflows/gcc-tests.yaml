@@ -4,27 +4,46 @@ on:
   push:
     branches:
       - main
-      - develop
   pull_request:
     types: [ opened, synchronize, reopened ]
     branches:
       - main
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   testing:
-    name: GCC 15 - openmpi
-    runs-on: ubuntu-latest
-    container: santiagonar1/reshuffle:latest
-
+    name: GCC 15 - ${{ matrix.build_type }} - ${{ matrix.mpi }}
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [ 'debug', 'release' ]
+        mpi: [ 'openmpi', 'mpich' ]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: openmpi version
-        run: mpirun --version
+      # Installs g++-15 and links gcc/g++/cc/c++ to it in /usr/local/bin, so the linux-gcc preset (gcc/g++) picks it up
+      - name: Install GCC
+        uses: egor-tensin/setup-gcc@e06c44b6df51fa631dbc917dfb0ebcc5cec0aa5b # v2.0.3
+        with:
+          version: 15
 
-      - name: GCC version
-        run: gcc --version
+      - name: Install CMake
+        uses: lukka/get-cmake@bfa51c43844b33e09e8759b33b95d6b66f879944 # v4.5.2
+        with:
+          cmakeVersion: "~3.28.0"
+
+      - name: Install Conan
+        uses: conan-io/setup-conan@2c7f599b76d52302b8e122bf890878e696d4577b # v1.5.1
+        with:
+          profile_detect: 'false'
 
       - name: Generate Conan profile
         env:
@@ -33,21 +52,66 @@ jobs:
         run: |
           conan profile detect --name=default
 
-      - name: Set cpp version Conan profile
-        run: |
-          sed -i.bak -E 's|^(compiler\.cppstd\s*=\s*).*$|\1gnu20|' ~/.conan2/profiles/default || echo -e "[settings]\ncompiler.cppstd=gnu20" >> ~/.conan2/profiles/default
-
+      # Only a base: at configure, conan_provider.cmake adds a host profile detected from CMake ("auto-cmake") that
+      # overrides the compiler, libstdc++, cppstd (CMAKE_CXX_STANDARD) and build type.
+      # The profile actually used is printed by Conan in the Configure step, under "Profile host"
       - name: Check Conan profile
         run: cat ~/.conan2/profiles/default
 
+      # The key changes whenever the binaries would: a different OS image, Conan profile (compiler version), presets
+      # (C++ standard, compiler flags) or set of requirements. The profile lives outside the workspace, so hashFiles()
+      # cannot read it.
+      # The build type is part of the key, since Debug and Release need different binaries. MPI is not a Conan
+      # dependency, so the key leaves it out and the two MPI entries of a build type share one cache. When both build it
+      # at the same time, only the first save succeeds; the other only logs a warning.
+      - name: Compute Conan cache key
+        id: conan-cache-key
+        run: |
+          profile_hash=$(sha256sum ~/.conan2/profiles/default | cut -c1-16)
+          echo "prefix=conan-${ImageOS}-gcc15-${{ matrix.build_type }}-${profile_hash}-" >> "$GITHUB_OUTPUT"
+          echo "key=conan-${ImageOS}-gcc15-${{ matrix.build_type }}-${profile_hash}-${{ hashFiles('conanfile.py', 'CMakePresets.json') }}" >> "$GITHUB_OUTPUT"
+
+      # On an exact miss, restore the closest older cache for the same profile, so that only changed packages are built
+      - name: Restore Conan packages
+        id: conan-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.conan2/p
+          key: ${{ steps.conan-cache-key.outputs.key }}
+          restore-keys: ${{ steps.conan-cache-key.outputs.prefix }}
+
+      - name: Install ${{ matrix.mpi }}
+        uses: mpi4py/setup-mpi@14e030bea3a4c0cce75efaf5777d465dcd4b8810 # v1.4.6
+        with:
+          mpi: ${{ matrix.mpi }}
+
+      - name: ${{ matrix.mpi }} version
+        run: mpirun --version
+
       - name: Configure
-        run: cmake --preset linux-gcc-debug
+        run: cmake --preset linux-gcc-${{ matrix.build_type }} -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+      # Dependencies are installed during configure, so save them now: a failure while compiling or testing the project
+      # should not throw away the packages that were built. Before saving:
+      # - Remove what configure did not use, e.g. old versions left from a cache restored with restore-keys. Conan sets
+      #   the modification time of every recipe and package folder it uses (and tar keeps it on restore), so anything
+      #   older than a day comes from an old conanfile.py and would otherwise be carried into every future cache.
+      # - Drop sources and build folders to keep it small.
+      - name: Clean Conan cache
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: |
+          conan remove "*" --lru=1d --confirm
+          conan cache clean
+
+      - name: Upload Conan cache
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.conan2/p
+          key: ${{ steps.conan-cache-key.outputs.key }}
 
       - name: Compile
-        run: cmake --build --preset linux-gcc-debug
+        run: cmake --build --preset linux-gcc-${{ matrix.build_type }}
 
       - name: Run tests
-        env:
-          OMPI_MCA_rmaps_base_oversubscribe: true # This works for OpenMPI <= 4
-          PRTE_MCA_rmaps_default_mapping_policy: :oversubscribe # This works from OpenMPI >= 5
-        run: ctest --preset linux-gcc-debug
+        run: ctest --preset linux-gcc-${{ matrix.build_type }}

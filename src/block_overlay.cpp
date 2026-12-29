@@ -1,6 +1,7 @@
 #include "reshuffle/block_overlay.hpp"
 
 #include <ostream>
+#include <utility>
 
 namespace reshuffle::internal {
 
@@ -30,7 +31,7 @@ namespace reshuffle::internal {
             while (overlay.has_value()) {
                 result.push_back(overlay.value());
                 pos_target_grid++;
-                if (pos_target_grid == target_blocks.size()) {
+                if (std::cmp_equal(pos_target_grid, target_blocks.size())) {
                     pos_target_grid--;
                     break;
                 }

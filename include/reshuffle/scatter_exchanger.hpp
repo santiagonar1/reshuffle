@@ -14,7 +14,8 @@ namespace reshuffle::internal {
                          const Context<Extents::rank()> &final_context);
         ~ScatterExchanger() override = default;
 
-        auto exchange() const -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> override;
+        [[nodiscard]] auto exchange() const
+                -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> override;
 
     private:
         std::mdspan<const T, Extents> _local_values;

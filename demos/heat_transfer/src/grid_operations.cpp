@@ -1,6 +1,7 @@
 #include "grid_operations.hpp"
 
 #include <ranges>
+#include <utility>
 
 #include <reshuffle/mdspan.hpp>
 
@@ -13,12 +14,12 @@ namespace heat {
             const auto num_rows = grid.size();
             const auto num_columns = grid[0].size();
 
-            for (auto i = 0; i < num_rows; i++) {
+            for (std::size_t i = 0; i < num_rows; i++) {
                 result[i][0] = value;
                 result[i][num_columns - 1] = value;
             }
 
-            for (auto j = 0; j < num_columns; j++) {
+            for (std::size_t j = 0; j < num_columns; j++) {
                 result[0][j] = value;
                 result[num_rows - 1][j] = value;
             }
@@ -242,7 +243,7 @@ namespace heat {
             }
 
             auto new_grid = Grid{};
-            for (auto i = 0; i < num_rows; i++) {
+            for (std::size_t i = 0; i < num_rows; i++) {
                 auto new_row = std::vector<double>(num_columns);
                 new_row[0] = values[i];
                 auto row_without_left_column = grid[i] | std::ranges::views::drop(1);
@@ -267,7 +268,7 @@ namespace heat {
             }
 
             auto new_grid = Grid{};
-            for (auto i = 0; i < num_rows; i++) {
+            for (std::size_t i = 0; i < num_rows; i++) {
                 auto row_without_right_column = grid[i] | std::ranges::views::take(num_columns - 1);
                 auto new_row = std::vector<double>{row_without_right_column.begin(),
                                                    row_without_right_column.end()};
@@ -284,8 +285,10 @@ namespace heat {
             const auto [num_rows, num_columns] = get_dimensions(grid);
 
             auto new_grid = Grid(num_rows + 2, std::vector<double>(num_columns + 2, 0));
-            for (int i = 1; i < num_rows + 1; i++) {
-                for (int j = 1; j < num_columns + 1; j++) { new_grid[i][j] = grid[i - 1][j - 1]; }
+            for (std::size_t i = 1; i < num_rows + 1; i++) {
+                for (std::size_t j = 1; j < num_columns + 1; j++) {
+                    new_grid[i][j] = grid[i - 1][j - 1];
+                }
             }
             return new_grid;
         }
@@ -310,13 +313,13 @@ namespace heat {
                                              : std::vector<double>{};
 
             MPI_Irecv(new_left_layer.data(), static_cast<int>(new_left_layer.size()), MPI_DOUBLE,
-                      processor.get_left_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_left_neighbour(), 0, cartesian_comm, &requests[n++]);
             MPI_Irecv(new_right_layer.data(), static_cast<int>(new_right_layer.size()), MPI_DOUBLE,
-                      processor.get_right_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_right_neighbour(), 0, cartesian_comm, &requests[n++]);
             MPI_Isend(left_layer.data(), static_cast<int>(left_layer.size()), MPI_DOUBLE,
-                      processor.get_left_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_left_neighbour(), 0, cartesian_comm, &requests[n++]);
             MPI_Isend(right_layer.data(), static_cast<int>(right_layer.size()), MPI_DOUBLE,
-                      processor.get_right_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_right_neighbour(), 0, cartesian_comm, &requests[n++]);
 
             MPI_Waitall(n, requests.data(), MPI_STATUSES_IGNORE);
 
@@ -354,15 +357,15 @@ namespace heat {
                                             : std::vector<double>{};
 
             MPI_Irecv(new_up_layer.data(), static_cast<int>(new_up_layer.size()), MPI_DOUBLE,
-                      processor.get_up_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_up_neighbour(), 0, cartesian_comm, &requests[n++]);
             MPI_Irecv(new_down_layer.data(), static_cast<int>(new_down_layer.size()), MPI_DOUBLE,
-                      processor.get_down_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_down_neighbour(), 0, cartesian_comm, &requests[n++]);
 
 
             MPI_Isend(up_layer.data(), static_cast<int>(up_layer.size()), MPI_DOUBLE,
-                      processor.get_up_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_up_neighbour(), 0, cartesian_comm, &requests[n++]);
             MPI_Isend(down_layer.data(), static_cast<int>(down_layer.size()), MPI_DOUBLE,
-                      processor.get_down_neighbour(), 0, MPI_COMM_WORLD, &requests[n++]);
+                      processor.get_down_neighbour(), 0, cartesian_comm, &requests[n++]);
 
             MPI_Waitall(n, requests.data(), MPI_STATUSES_IGNORE);
 
@@ -390,7 +393,8 @@ namespace heat {
             -> std::expected<Matrix2D<T>, ToGridError> {
         const auto &[values, dimensions] = input;
 
-        if (reshuffle::internal::calc_total_num_values(dimensions) != values.size()) {
+        if (std::cmp_not_equal(reshuffle::internal::calc_total_num_values(dimensions),
+                               values.size())) {
             return std::unexpected(ToGridError::MISMATCH_DIMENSIONS_AND_NUM_VALUES);
         }
 
@@ -427,8 +431,8 @@ namespace heat {
         auto new_grid = grid;
         const auto [num_rows, num_columns] = get_dimensions(grid);
 
-        for (int i = 1; i < num_rows - 1; i++) {
-            for (int j = 1; j < num_columns - 1; j++) {
+        for (std::size_t i = 1; i < num_rows - 1; i++) {
+            for (std::size_t j = 1; j < num_columns - 1; j++) {
                 new_grid[i][j] =
                         0.25 * (grid[i - 1][j] + grid[i + 1][j] + grid[i][j - 1] + grid[i][j + 1]);
             }
@@ -494,6 +498,7 @@ namespace heat {
         throw std::runtime_error("Invalid location");
     }
 
+    // NOLINTNEXTLINE(misc-misplaced-const)
     auto exchange_ghost_layers(const Grid &grid, const MPI_Comm cartesian_comm) -> Grid {
         const auto processor = heat::ProcessorInfo{cartesian_comm};
 

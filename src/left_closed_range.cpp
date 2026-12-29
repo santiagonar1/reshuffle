@@ -43,8 +43,6 @@ namespace reshuffle {
         return _interval == other._interval;
     }
 
-    auto LeftClosedRange::operator=(const LeftClosedRange &other) -> LeftClosedRange & = default;
-
     auto LeftClosedRange::operator<=>(const LeftClosedRange &other) const -> std::strong_ordering {
         return _interval.second <=> other._interval.second;
     }
@@ -75,15 +73,12 @@ namespace reshuffle {
             if (intervals.empty() or intervals.size() == 1) { return true; }
 
             const auto sorted_intervals = sort(intervals);
-            auto pairs = std::views::zip(
-                    std::views::drop(sorted_intervals, 1),
-                    std::views::take(sorted_intervals, sorted_intervals.size() - 1));
+            auto pairs = std::views::zip(std::views::drop(sorted_intervals, 1), sorted_intervals);
 
-            for (const auto &[one, other]: pairs) {
-                if (not one.is_contiguous(other)) { return false; }
-            }
-
-            return true;
+            return std::ranges::all_of(pairs, [](const auto &pair) {
+                const auto &[one, other] = pair;
+                return one.is_contiguous(other);
+            });
         }
     }// namespace internal
 

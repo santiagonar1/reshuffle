@@ -14,7 +14,7 @@ namespace reshuffle {
         template<std::size_t N>
         [[nodiscard]] constexpr auto get_invalid_coordinates() -> Coordinates<N> {
             Coordinates<N> invalid_coordinates{};
-            for (int i = 0; i < N; ++i) { invalid_coordinates[i] = -1; }
+            for (std::size_t i = 0; i < N; ++i) { invalid_coordinates[i] = -1; }
             return invalid_coordinates;
         }
 

@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <exception>
+#include <utility>
 
 namespace reshuffle::mpi {
     namespace internal {
@@ -45,7 +46,7 @@ namespace reshuffle::mpi {
         MPI_Barrier(_base_comm);
 
         if (const auto available_ranks = get_num_ranks(_base_comm).value();
-            num_ranks > available_ranks) {
+            std::cmp_greater(num_ranks, available_ranks)) {
             return std::unexpected{RequestAdaptationError::NOT_ENOUGH_AVAILABLE_RANKS};
         }
 

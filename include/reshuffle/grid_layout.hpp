@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <ranges>
+#include <utility>
 #include <vector>
 
 
@@ -98,8 +99,9 @@ namespace reshuffle {
     auto GridLayout<N>::get_processor_coordinates(const Coordinates<N> &block_coordinates) const
             -> Coordinates<N> {
         auto processor_coordinates = Coordinates<N>{};
-        for (int dim = 0; dim < N; ++dim) {
-            if (block_coordinates[dim] < 0 or block_coordinates[dim] >= _blocks[dim].size()) {
+        for (std::size_t dim = 0; dim < N; ++dim) {
+            if (block_coordinates[dim] < 0 or
+                std::cmp_greater_equal(block_coordinates[dim], _blocks[dim].size())) {
                 throw std::out_of_range("block_coordinates out of range");
             }
             processor_coordinates[dim] = _blocks[dim][block_coordinates[dim]].get_owner();

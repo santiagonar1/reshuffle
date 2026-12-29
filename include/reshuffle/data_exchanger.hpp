@@ -15,7 +15,7 @@ namespace reshuffle::internal {
     public:
         virtual ~DataExchanger() = default;
 
-        virtual auto exchange() const -> std::pair<std::vector<T>, Dimensions<N>> = 0;
+        [[nodiscard]] virtual auto exchange() const -> std::pair<std::vector<T>, Dimensions<N>> = 0;
     };
 
     template<std::size_t N>
