@@ -19,7 +19,7 @@ namespace reshuffle::internal {
     }
 
     auto MPICommDeleter::operator()(const MPI_Comm *comm) const -> void {
-        if (*comm != MPI_COMM_NULL) {
+        if (not mpi::is_comm_null(*comm)) {
             auto comm_to_free = *comm;
             MPI_Comm_free(&comm_to_free);
         }
@@ -29,7 +29,7 @@ namespace reshuffle::internal {
     // Collective over comm (nothing to do for MPI_COMM_NULL, on ranks in neither communicator)
     auto duplicate_comm(const MPI_Comm comm) -> std::unique_ptr<const MPI_Comm, MPICommDeleter> {
         auto duplicate = MPI_Comm{MPI_COMM_NULL};
-        if (comm != MPI_COMM_NULL) { MPI_Comm_dup(comm, &duplicate); }
+        if (not mpi::is_comm_null(comm)) { MPI_Comm_dup(comm, &duplicate); }
         return std::unique_ptr<const MPI_Comm, MPICommDeleter>{new MPI_Comm{duplicate}};
     }
 
