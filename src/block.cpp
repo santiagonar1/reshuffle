@@ -9,7 +9,7 @@ namespace reshuffle {
 
     Block::Block() : _interval{0, 0}, _owner{-1} {};
 
-    Block::Block(const Interval &interval, const RankId owner)
+    Block::Block(const Interval interval, const RankId owner)
         : _interval{interval}, _owner{owner} {};
 
     auto Block::get_interval() const -> const Interval & { return _interval; }

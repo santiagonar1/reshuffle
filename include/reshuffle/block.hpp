@@ -14,7 +14,7 @@ namespace reshuffle {
     class Block {
     public:
         Block();
-        Block(const Interval &interval, RankId owner);
+        Block(Interval interval, RankId owner);
 
         [[nodiscard]] auto get_interval() const -> const Interval &;
         [[nodiscard]] auto get_owner() const -> RankId;
