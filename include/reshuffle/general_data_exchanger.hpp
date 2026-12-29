@@ -20,7 +20,8 @@ namespace reshuffle::internal {
                              const Context<Extents::rank()> &final_context);
         ~GeneralDataExchanger() override = default;
 
-        auto exchange() const -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> override;
+        [[nodiscard]] auto exchange() const
+                -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> override;
 
     private:
         auto
