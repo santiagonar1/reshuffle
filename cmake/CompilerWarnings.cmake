@@ -19,6 +19,16 @@ if (RESHUFFLE_CLANG_TIDY)
     if (CMAKE_COMPILE_WARNING_AS_ERROR)
         list(APPEND RESHUFFLE_CLANG_TIDY_COMMAND "--warnings-as-errors=*")
     endif ()
+
+    # On Linux, clang-tidy looks for libstdc++ in the newest GCC installation it finds, which may not be the compiler's
+    # (or may have no C++ headers at all, e.g. when only some packages of a newer GCC are installed). Point it to the
+    # installation of the GCC that compiles the project
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -print-libgcc-file-name
+                OUTPUT_VARIABLE RESHUFFLE_LIBGCC_FILE OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+        cmake_path(GET RESHUFFLE_LIBGCC_FILE PARENT_PATH RESHUFFLE_GCC_INSTALL_DIR)
+        list(APPEND RESHUFFLE_CLANG_TIDY_COMMAND "--extra-arg=--gcc-install-dir=${RESHUFFLE_GCC_INSTALL_DIR}")
+    endif ()
 endif ()
 
 function(reshuffle_enable_warnings target)
