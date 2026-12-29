@@ -33,12 +33,16 @@ jobs:
       - name: Check cppcheck version
         run: cppcheck --version
 
+      # funcArgNamesDifferent is off: newer versions (e.g., 2.23) misread a declaration with a trailing return type
+      # (`auto operator<<(...) -> std::ostream &;`) and report it. clang-tidy covers the same check
+      # (readability-inconsistent-declaration-parameter-name)
       - name: Run cppcheck
         run: |
           cppcheck --enable=warning,style,performance,portability \
           --std=c++20 \
           --inconclusive \
           --inline-suppr \
+          --suppress=funcArgNamesDifferent \
           --error-exitcode=1 \
           benchmarks demos include src tests
 
