@@ -10,8 +10,8 @@
 namespace reshuffle::internal {
     struct BlockOverlay {
         Interval interval;
-        RankId id_origin;
-        RankId id_target;
+        RankId id_origin{INVALID_RANK_ID};
+        RankId id_target{INVALID_RANK_ID};
 
         auto operator==(const BlockOverlay &) const -> bool = default;
     };
