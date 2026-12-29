@@ -102,7 +102,7 @@ namespace reshuffle::internal {
             const auto send_to_myself = send_to_myself_optional.value();
             auto blocks_from_source =
                     blocks_to_receive | std::views::filter([inter_comm_rank, initial_processor_grid,
-                                                            inter_communicator](auto block) {
+                                                            &inter_communicator](auto block) {
                         return initial_processor_grid.get_processor_id(
                                        get_owner_coordinates(block)) ==
                                inter_communicator.get_initial_comm_rank(inter_comm_rank);
@@ -123,7 +123,7 @@ namespace reshuffle::internal {
 
             auto blocks_from_source =
                     blocks_to_receive | std::views::filter([source, initial_processor_grid,
-                                                            inter_communicator](auto block) {
+                                                            &inter_communicator](auto block) {
                         return initial_processor_grid.get_processor_id(get_owner_coordinates(
                                        block)) == inter_communicator.get_initial_comm_rank(source);
                     });

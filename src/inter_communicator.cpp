@@ -18,15 +18,30 @@ namespace reshuffle::internal {
                                  " to be a sub_communicator");
     }
 
+    auto MPICommDeleter::operator()(const MPI_Comm *comm) const -> void {
+        if (*comm != MPI_COMM_NULL) {
+            auto comm_to_free = *comm;
+            MPI_Comm_free(&comm_to_free);
+        }
+        delete comm;
+    }
+
+    // Collective over comm (nothing to do for MPI_COMM_NULL, on ranks in neither communicator)
+    auto duplicate_comm(const MPI_Comm comm) -> std::unique_ptr<const MPI_Comm, MPICommDeleter> {
+        auto duplicate = MPI_Comm{MPI_COMM_NULL};
+        if (comm != MPI_COMM_NULL) { MPI_Comm_dup(comm, &duplicate); }
+        return std::unique_ptr<const MPI_Comm, MPICommDeleter>{new MPI_Comm{duplicate}};
+    }
+
     // TODO: Deal with partially disjoint communicators
     //InterCommunicator enables communication between ranks with different MPI_Comm
     InterCommunicator::InterCommunicator(const MPI_Comm initial_comm, const MPI_Comm final_comm)
-        : _inter_communicator{create_inter_communicator(initial_comm, final_comm)} {
+        : _inter_communicator{duplicate_comm(create_inter_communicator(initial_comm, final_comm))} {
         // If this is called from a rank in neither of the communicators, skip initialization
-        if (not mpi::belongs_to_comm(_inter_communicator)) { return; }
+        if (not mpi::belongs_to_comm(get_inter_communicator())) { return; }
 
         //gets the rank in the MPI_Comm that is NOT the sub communicator
-        const auto rank_inter = mpi::get_rank_id(_inter_communicator).value();
+        const auto rank_inter = mpi::get_rank_id(get_inter_communicator()).value();
 
         auto rank_first{INVALID_RANK_ID};
         auto rank_second{INVALID_RANK_ID};
@@ -40,13 +55,13 @@ namespace reshuffle::internal {
         }
 
         const auto info_rank = std::array{rank_first, rank_second, rank_inter};
-        const auto num_ranks = mpi::get_num_ranks(_inter_communicator).value();
+        const auto num_ranks = mpi::get_num_ranks(get_inter_communicator()).value();
 
         const auto info_rank_datatype = mpi::ContiguousMPIDatatype{MPI_INT, info_rank.size()};
         auto info_all_ranks = std::vector<std::array<int, 3>>(num_ranks);
 
         MPI_Allgather(info_rank.data(), 1, info_rank_datatype.get_datatype(), info_all_ranks.data(),
-                      1, info_rank_datatype.get_datatype(), _inter_communicator);
+                      1, info_rank_datatype.get_datatype(), get_inter_communicator());
 
         for (const auto &[rank_first_comm, rank_second_comm, rank_inter_comm]: info_all_ranks) {
             if (rank_first_comm != INVALID_RANK_ID) {
@@ -62,7 +77,7 @@ namespace reshuffle::internal {
     }
 
     auto InterCommunicator::get_inter_communicator() const -> MPI_Comm {
-        return _inter_communicator;
+        return *_inter_communicator;
     }
 
     auto InterCommunicator::get_inter_comm_rank(const RankId original_rank,
@@ -94,7 +109,7 @@ namespace reshuffle::internal {
     }
 
     auto InterCommunicator::get_initial_comm_rank() const -> std::optional<RankId> {
-        const auto inter_comm_rank_opt = mpi::get_rank_id(_inter_communicator);
+        const auto inter_comm_rank_opt = mpi::get_rank_id(get_inter_communicator());
 
         if (not inter_comm_rank_opt.has_value()) { return std::nullopt; }
 
@@ -116,7 +131,7 @@ namespace reshuffle::internal {
     }
 
     auto InterCommunicator::get_final_comm_rank() const -> std::optional<RankId> {
-        const auto inter_comm_rank_opt = mpi::get_rank_id(_inter_communicator);
+        const auto inter_comm_rank_opt = mpi::get_rank_id(get_inter_communicator());
 
         if (not inter_comm_rank_opt.has_value()) { return std::nullopt; }
 

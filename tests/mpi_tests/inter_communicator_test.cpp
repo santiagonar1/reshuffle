@@ -5,10 +5,17 @@
 
 #include <reshuffle/mpi_utils.hpp>
 
+#include <type_traits>
+
 using namespace reshuffle::internal;
 using namespace reshuffle::mpi;
 
 using testing::Eq;
+
+// It owns a duplicated communicator: a copy would share it, and so could take the messages of another exchange
+static_assert(not std::is_copy_constructible_v<InterCommunicator>);
+static_assert(not std::is_copy_assignable_v<InterCommunicator>);
+static_assert(std::is_nothrow_move_constructible_v<InterCommunicator>);
 
 TEST(InterCommunicator, CreatesAnIntercommunicatorBetweenTwoCommunicators) {
     const auto comm_rank_0 = get_sub_comm(MPI_COMM_WORLD, std::vector{0}).value_or(MPI_COMM_NULL);
