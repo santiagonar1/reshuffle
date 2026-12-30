@@ -102,11 +102,11 @@ namespace reshuffle::internal {
             values_per_rank.emplace(rank, interval.get_length());
         }
 
-        const auto values = mpi::block_scatter(std::span{send_buffer}, values_per_rank, root,
-                                               inter_communicator.get_inter_communicator());
+        auto values = mpi::block_scatter(std::span{send_buffer}, values_per_rank, root,
+                                         inter_communicator.get_inter_communicator());
         const auto dimensions = get_dimensions(blocks_to_receive);
 
-        return {values, dimensions};
+        return {std::move(values), dimensions};
     }
 
 }// namespace reshuffle::internal
