@@ -1,6 +1,7 @@
 #ifndef MULTIDIMENSIONAL_DATA_HPP
 #define MULTIDIMENSIONAL_DATA_HPP
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -55,9 +56,13 @@ namespace reshuffle::internal {
         PROFILE_SCOPE_NAMED("extract_data");
         check_bounds(data, block);
 
+        // The last dimension is contiguous in memory (layout_right): copy whole rows
+        const auto &columns = block[1].get_interval();
         auto values = std::vector<T>{};
+        values.reserve(get_num_elements(block));
         for (const auto i: block[0].get_interval()) {
-            for (const auto j: block[1].get_interval()) { values.push_back(data[i, j]); }
+            const auto *row = &data[i, columns.get_left_bound()];
+            values.insert(values.end(), row, row + columns.get_length());
         }
 
         return values;
@@ -72,10 +77,14 @@ namespace reshuffle::internal {
         PROFILE_SCOPE_NAMED("extract_data");
         check_bounds(data, block);
 
+        // The last dimension is contiguous in memory (layout_right): copy whole rows
+        const auto &depth = block[2].get_interval();
         auto values = std::vector<T>{};
+        values.reserve(get_num_elements(block));
         for (const auto i: block[0].get_interval()) {
             for (const auto j: block[1].get_interval()) {
-                for (const auto k: block[2].get_interval()) { values.push_back(data[i, j, k]); }
+                const auto *row = &data[i, j, depth.get_left_bound()];
+                values.insert(values.end(), row, row + depth.get_length());
             }
         }
 
@@ -101,9 +110,13 @@ namespace reshuffle::internal {
         requires(Extents::rank() == 2)
     {
         PROFILE_SCOPE_NAMED("copy_data");
-        int counter = 0;
+        // The last dimension is contiguous in memory (layout_right): copy whole rows
+        const auto &columns = local_block[1].get_interval();
+        if (columns.get_length() == 0) { return; }
+        auto next_row = origin.begin();
         for (const auto i: local_block[0].get_interval()) {
-            for (const auto j: local_block[1].get_interval()) { destiny[i, j] = origin[counter++]; }
+            std::copy_n(next_row, columns.get_length(), &destiny[i, columns.get_left_bound()]);
+            next_row += columns.get_length();
         }
     }
 
@@ -113,12 +126,14 @@ namespace reshuffle::internal {
         requires(Extents::rank() == 3)
     {
         PROFILE_SCOPE_NAMED("copy_data");
-        int counter = 0;
+        // The last dimension is contiguous in memory (layout_right): copy whole rows
+        const auto &depth = local_block[2].get_interval();
+        if (depth.get_length() == 0) { return; }
+        auto next_row = origin.begin();
         for (const auto i: local_block[0].get_interval()) {
             for (const auto j: local_block[1].get_interval()) {
-                for (const auto k: local_block[2].get_interval()) {
-                    destiny[i, j, k] = origin[counter++];
-                }
+                std::copy_n(next_row, depth.get_length(), &destiny[i, j, depth.get_left_bound()]);
+                next_row += depth.get_length();
             }
         }
     }
