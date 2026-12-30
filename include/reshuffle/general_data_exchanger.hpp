@@ -93,7 +93,7 @@ namespace reshuffle::internal {
 
         if (send_to_myself_optional.has_value()) { num_messages_to_receive -= 1; }
 
-        auto send_requests =
+        auto pending_sends =
                 async_send(std::span{send_buffer}, intervals_to_send_per_rank, inter_communicator);
 
         const auto num_new_local_values = get_num_elements(blocks_to_receive);
@@ -135,7 +135,7 @@ namespace reshuffle::internal {
                                     blocks_from_source);
         }
 
-        MPI_Waitall(send_requests.size(), send_requests.data(), MPI_STATUSES_IGNORE);
+        pending_sends.wait();
 
         return {new_local_values, dimensions};
     }

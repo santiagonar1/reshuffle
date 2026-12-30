@@ -26,23 +26,47 @@ namespace reshuffle::internal {
         return sources.size();
     }
 
+    // Sends that have been started but not completed. The serialized values (only used for types that need
+    // serialization) must outlive the requests, since MPI reads them until the sends complete: keep this object alive
+    // until wait() returns
+    struct PendingSends {
+        std::vector<std::vector<std::byte>> serialized_values;
+        std::vector<MPI_Request> requests;
+
+        auto wait() -> void {
+            MPI_Waitall(static_cast<int>(requests.size()), requests.data(), MPI_STATUSES_IGNORE);
+        }
+    };
+
     template<typename T>
         requires concepts::FundamentalType<T> || concepts::Serializable<T>
-    auto async_send(std::span<T> values, const std::map<RankId, Interval> &data_mapping,
-                    const InterCommunicator &inter_communicator) -> std::vector<MPI_Request> {
-        auto send_requests = std::vector<MPI_Request>{};
+    [[nodiscard]] auto async_send(std::span<T> values,
+                                  const std::map<RankId, Interval> &data_mapping,
+                                  const InterCommunicator &inter_communicator) -> PendingSends {
+        auto pending_sends = PendingSends{};
+        pending_sends.requests.reserve(data_mapping.size());
         const auto comm = inter_communicator.get_inter_communicator();
 
         for (const auto &[rank, interval]: data_mapping) {
-            const auto num_values = interval.get_length();
+            const auto num_values = static_cast<std::size_t>(interval.get_length());
             // The rank here is relative to the final communicator
             const auto destiny = inter_communicator.get_inter_comm_rank(
                     rank, InterCommunicator::SelectCommunicator::FINAL_COMM);
-            auto values_to_send = std::span(values.data() + interval.get_left_bound(), num_values);
-            send_requests.emplace_back(mpi::async_send(values_to_send, destiny, comm));
+            auto values_to_send = values.subspan(interval.get_left_bound(), num_values);
+
+            if constexpr (concepts::MPIType<std::remove_cv_t<T>>) {
+                pending_sends.requests.emplace_back(mpi::async_send(values_to_send, destiny, comm));
+            } else {
+                // Moving the vector into serialized_values keeps its buffer where it is, so the pointer given to
+                // MPI stays valid
+                auto &bytes =
+                        pending_sends.serialized_values.emplace_back(serialize(values_to_send));
+                pending_sends.requests.emplace_back(
+                        mpi::async_send(std::span{bytes}, destiny, comm));
+            }
         }
 
-        return send_requests;
+        return pending_sends;
     }
 
     template<typename T, typename Extents>
