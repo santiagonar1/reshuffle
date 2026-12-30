@@ -31,8 +31,10 @@ namespace reshuffle::internal {
                 -> std::pair<std::vector<T>, Dimensions<Extents::rank()>>;
 
         std::mdspan<const T, Extents> _local_values;
-        const Context<Extents::rank()> _initial_context;
-        const Context<Extents::rank()> _final_context;
+        // References, not copies: copying a Context clones its distribution, with all the blocks of its grid layout.
+        // An exchanger only lives during the shuffle that creates it, while the contexts are alive
+        const Context<Extents::rank()> &_initial_context;
+        const Context<Extents::rank()> &_final_context;
     };
 
     template<concepts::Exchangeable T, typename Extents>
