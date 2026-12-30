@@ -54,7 +54,7 @@ namespace reshuffle::internal {
             data_assignments.emplace(block.get_owner(), block.get_interval());
         }
 
-        return {send_buffer, data_assignments};
+        return {std::move(send_buffer), std::move(data_assignments)};
     }
 }// namespace reshuffle::internal
 
