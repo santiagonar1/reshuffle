@@ -71,8 +71,8 @@ namespace reshuffle::internal {
 
     template<typename T, typename Extents>
     auto process_received_blocks(std::span<const T> received_values,
-                                 std::mdspan<T, Extents> destination, auto &blocks_from_source)
-            -> void {
+                                 std::mdspan<T, Extents> destination,
+                                 const auto &blocks_from_source) -> void {
         auto received_values_view = received_values;
 
         for (const auto &block: blocks_from_source) {
