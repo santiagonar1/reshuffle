@@ -4,6 +4,12 @@
 #include "concepts.hpp"
 #include "profiler.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <span>
+#include <utility>
+#include <vector>
+
 namespace reshuffle::internal {
 
     // We define it this way to make sure we never call this with something that does not
@@ -13,10 +19,16 @@ namespace reshuffle::internal {
     [[nodiscard]] auto serialize(std::span<const T> values) -> std::vector<std::byte> {
         PROFILE_SCOPE_NAMED("serialize");
 
-        auto [bytes, out] = zpp::bits::data_out();
+        auto bytes = std::vector<std::byte>{};
+        // By default, zpp::bits shrinks the buffer to the bytes written after every call (nested ones included), so
+        // that the next value always has to enlarge it again, and std::vector::resize zero-fills the new part. With a
+        // growing buffer this makes serialization quadratic in the number of values. no_fit_size keeps the spare
+        // capacity, so that the buffer grows geometrically, and we shrink it once at the end
+        auto out = zpp::bits::out{bytes, zpp::bits::no_fit_size{}};
 
         std::ranges::for_each(values, [&out](const auto &p) { out(p).or_throw(); });
 
+        bytes.resize(out.position());
         return bytes;
     }
 
@@ -70,7 +82,7 @@ namespace reshuffle::internal {
         while (in.position() < bytes.size()) {
             T p;
             in(p).or_throw();
-            values.push_back(p);
+            values.push_back(std::move(p));
         }
 
         return values;
@@ -89,7 +101,7 @@ namespace reshuffle::internal {
         while (in.position() < bytes.size()) {
             T p;
             in(p).or_throw();
-            values.push_back(p);
+            values.push_back(std::move(p));
         }
 
         return values;
