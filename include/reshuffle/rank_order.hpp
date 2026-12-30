@@ -105,19 +105,18 @@ namespace reshuffle::internal {
         const auto &initial_grid = initial_distribution.get_grid_layout();
         const auto &final_grid = final_distribution.get_grid_layout();
 
-        for (const auto initialOverlay = GridOverlay{initial_grid, final_grid};
-             auto [initialMultiBlock, target_owner_coordinates]:
-             std::views::zip(initialOverlay.get_multidimensional_blocks_origin(),
-                             initialOverlay.get_coordinates_owners_target_grid())) {
-            const auto block_size = internal::get_num_elements(initialMultiBlock);
-            const auto owner_coordinates = internal::get_owner_coordinates(initialMultiBlock);
+        const auto initial_dimensions = initial_distribution.get_processor_grid().get_dimensions();
+        const auto final_dimensions = final_distribution.get_processor_grid().get_dimensions();
+        const auto overlay = GridOverlay{initial_grid, final_grid};
+        overlay.for_each_overlay([&](const MultidimensionalOverlay<N> &multidimensional_overlay) {
+            const auto initial_block = get_multidimensional_block_origin(multidimensional_overlay);
+            const auto block_size = internal::get_num_elements(initial_block);
             const auto block_owner = internal::map_indices(
-                    owner_coordinates, initial_distribution.get_processor_grid().get_dimensions());
-            const auto block_target =
-                    internal::map_indices(target_owner_coordinates,
-                                          final_distribution.get_processor_grid().get_dimensions());
+                    get_coordinates_origin(multidimensional_overlay), initial_dimensions);
+            const auto block_target = internal::map_indices(
+                    get_coordinates_target(multidimensional_overlay), final_dimensions);
             communicationWeightMatrix[block_owner.value()][block_target.value()] += block_size;
-        }
+        });
         return communicationWeightMatrix;
     }
 
