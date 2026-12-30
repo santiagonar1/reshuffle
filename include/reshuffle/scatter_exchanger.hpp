@@ -19,8 +19,9 @@ namespace reshuffle::internal {
 
     private:
         std::mdspan<const T, Extents> _local_values;
-        const Context<Extents::rank()> _initial_context;
-        const Context<Extents::rank()> _final_context;
+        // References, not copies (see GeneralDataExchanger)
+        const Context<Extents::rank()> &_initial_context;
+        const Context<Extents::rank()> &_final_context;
     };
 
     template<concepts::Exchangeable T, typename Extents>
