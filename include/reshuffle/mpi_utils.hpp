@@ -115,7 +115,7 @@ namespace reshuffle::mpi {
         MPI_Recv(values.data(), count, mpi::to_mpi_datatype<std::remove_cv_t<T>>().value(), source,
                  tag, comm, MPI_STATUS_IGNORE);
 
-        return {source, values};
+        return {source, std::move(values)};
     }
 
     template<concepts::NeedsSerialization T>
@@ -127,7 +127,7 @@ namespace reshuffle::mpi {
         MPI_Recv(buffer.data(), count, MPI_BYTE, source, tag, comm, MPI_STATUS_IGNORE);
 
         auto values = reshuffle::internal::deserialize<T>(buffer);
-        return {source, values};
+        return {source, std::move(values)};
     }
 
     template<concepts::MPIType T>
@@ -183,9 +183,9 @@ namespace reshuffle::mpi {
 
             bytes_per_rank[root] = 0;
             const auto num_values_to_send_myself = num_values_per_rank[root];
-            const auto my_values = std::vector<T>{values.begin() + num_values_serialized,
-                                                  values.begin() + num_values_serialized +
-                                                          num_values_to_send_myself};
+            auto my_values = std::vector<T>{values.begin() + num_values_serialized,
+                                            values.begin() + num_values_serialized +
+                                                    num_values_to_send_myself};
             num_values_serialized += num_values_per_rank[root];
 
             for (RankId i = root + 1; i < num_ranks; ++i) {
@@ -196,7 +196,7 @@ namespace reshuffle::mpi {
                 num_values_serialized += num_values_per_rank[i];
             }
 
-            return {my_values, bytes_to_send, bytes_per_rank};
+            return {std::move(my_values), std::move(bytes_to_send), std::move(bytes_per_rank)};
         }
 
         template<concepts::FixedSizeSerializable T>
@@ -242,10 +242,10 @@ namespace reshuffle::mpi {
                               bytes_to_send.end()});
 
             bytes_per_rank[root] = 0;
-            const auto my_values = std::vector<T>{values.begin() + range_values_in_root.first,
-                                                  values.begin() + range_values_in_root.second};
+            auto my_values = std::vector<T>{values.begin() + range_values_in_root.first,
+                                            values.begin() + range_values_in_root.second};
 
-            return {my_values, bytes_to_send, bytes_per_rank};
+            return {std::move(my_values), std::move(bytes_to_send), std::move(bytes_per_rank)};
         }
     }// namespace internal
 
@@ -264,7 +264,7 @@ namespace reshuffle::mpi {
 
             const auto _ = block_scatter(std::span{bytes_to_send}, bytes_per_rank, root, comm);
 
-            return my_values;
+            return std::move(my_values);
         }
 
         auto dummy_bytes = std::vector<std::byte>{};
