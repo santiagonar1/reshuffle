@@ -96,25 +96,35 @@ namespace reshuffle::internal {
         auto pending_sends =
                 async_send(std::span{send_buffer}, intervals_to_send_per_rank, inter_communicator);
 
+        auto blocks_to_receive_per_source =
+                std::map<RankId, std::vector<MultidimensionalBlock<Extents::rank()>>>{};
+        for (const auto &block: blocks_to_receive) {
+            const auto source =
+                    initial_processor_grid.get_processor_id(get_owner_coordinates(block));
+            blocks_to_receive_per_source[source].push_back(block);
+        }
+
+        const auto blocks_from = [&blocks_to_receive_per_source,
+                                  &inter_communicator](const RankId source_inter_comm)
+                -> const std::vector<MultidimensionalBlock<Extents::rank()>> & {
+            static const auto no_blocks = std::vector<MultidimensionalBlock<Extents::rank()>>{};
+            const auto source = inter_communicator.get_initial_comm_rank(source_inter_comm);
+            if (not source.has_value()) { return no_blocks; }
+            const auto it = blocks_to_receive_per_source.find(source.value());
+            return it == blocks_to_receive_per_source.end() ? no_blocks : it->second;
+        };
+
         const auto num_new_local_values = get_num_elements(blocks_to_receive);
         auto new_local_values = std::vector<T>(num_new_local_values);
 
         if (send_to_myself_optional.has_value()) {
             const auto send_to_myself = send_to_myself_optional.value();
-            auto blocks_from_source =
-                    blocks_to_receive | std::views::filter([inter_comm_rank, initial_processor_grid,
-                                                            &inter_communicator](auto block) {
-                        return initial_processor_grid.get_processor_id(
-                                       get_owner_coordinates(block)) ==
-                               inter_communicator.get_initial_comm_rank(inter_comm_rank);
-                    });
-
             auto received_values_view =
                     std::span{std::as_const(send_buffer).data() + send_to_myself.get_left_bound(),
                               static_cast<size_t>(send_to_myself.get_length())};
             process_received_blocks(received_values_view,
                                     std::mdspan(new_local_values.data(), dimensions),
-                                    blocks_from_source);
+                                    blocks_from(inter_comm_rank));
         }
 
 
@@ -122,22 +132,15 @@ namespace reshuffle::internal {
             const auto [source, data] =
                     mpi::block_receive<T>(inter_communicator.get_inter_communicator());
 
-            auto blocks_from_source =
-                    blocks_to_receive | std::views::filter([source, initial_processor_grid,
-                                                            &inter_communicator](auto block) {
-                        return initial_processor_grid.get_processor_id(get_owner_coordinates(
-                                       block)) == inter_communicator.get_initial_comm_rank(source);
-                    });
-
             auto received_values_view = std::span{data};
             process_received_blocks(received_values_view,
                                     std::mdspan(new_local_values.data(), dimensions),
-                                    blocks_from_source);
+                                    blocks_from(source));
         }
 
         pending_sends.wait();
 
-        return {new_local_values, dimensions};
+        return {std::move(new_local_values), dimensions};
     }
 }// namespace reshuffle::internal
 
