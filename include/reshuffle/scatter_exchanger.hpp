@@ -49,9 +49,14 @@ namespace reshuffle::internal {
         const auto [blocks_to_send, blocks_to_receive] =
                 get_send_and_receive_blocks(grid_overlay, this_rank, IntervalType::LOCAL);
 
-        const auto multidimensional_blocks = grid_overlay.get_multidimensional_blocks_origin();
-
-        const auto root_coordinates = get_owner_coordinates(multidimensional_blocks[0]);
+        // The owner of the first block in the initial grid, which holds all the values
+        auto root_coordinates = Coordinates<Extents::rank()>{};
+        auto found_root = false;
+        grid_overlay.for_each_overlay([&](const auto &overlay) {
+            if (not std::exchange(found_root, true)) {
+                root_coordinates = get_coordinates_origin(overlay);
+            }
+        });
 
         const auto root_rank_initial_comm =
                 _initial_context.get_distribution().get_processor_grid().get_processor_id(

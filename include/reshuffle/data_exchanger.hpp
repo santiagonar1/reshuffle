@@ -7,7 +7,8 @@
 #include "multidimensional_block.hpp"
 #include "rank_information.hpp"
 
-#include <ranges>
+#include <utility>
+#include <vector>
 
 namespace reshuffle::internal {
     template<concepts::Exchangeable T, std::size_t N>
@@ -49,25 +50,25 @@ namespace reshuffle::internal {
         auto send_blocks = std::vector<MultidimensionalBlock<N>>{};
         auto receive_blocks = std::vector<MultidimensionalBlock<N>>{};
 
-        const auto blocks_initial = grid_overlay.get_multidimensional_blocks_origin();
-        const auto blocks_final = grid_overlay.get_multidimensional_blocks_target();
-
-        for (const auto &[block_initial, block_final]:
-             std::views::zip(blocks_initial, blocks_final)) {
-            const auto owner_initial_grid = get_owner_coordinates(block_initial);
-            const auto owner_final_grid = get_owner_coordinates(block_final);
+        grid_overlay.for_each_overlay([&](const MultidimensionalOverlay<N> &overlay) {
+            const auto owner_initial_grid = get_coordinates_origin(overlay);
+            const auto owner_final_grid = get_coordinates_target(overlay);
             // The owners in the send_blocks are relative to the final grid
-            if (owner_initial_grid == rank_initial_grid) { send_blocks.emplace_back(block_final); }
+            if (owner_initial_grid == rank_initial_grid) {
+                send_blocks.emplace_back(get_multidimensional_block_target(overlay));
+            }
 
             // The owners in the receive_blocks are relative to the initial grid
-            if (owner_final_grid == rank_final_grid) { receive_blocks.emplace_back(block_initial); }
-        }
+            if (owner_final_grid == rank_final_grid) {
+                receive_blocks.emplace_back(get_multidimensional_block_origin(overlay));
+            }
+        });
 
         switch (interval_type) {
             case IntervalType::LOCAL:
                 return {make_contiguous(send_blocks), make_contiguous(receive_blocks)};
             case IntervalType::GLOBAL:
-                return {send_blocks, receive_blocks};
+                return {std::move(send_blocks), std::move(receive_blocks)};
         }
 
         throw std::runtime_error("Invalid interval type");
