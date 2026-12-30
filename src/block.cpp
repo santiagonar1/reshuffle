@@ -7,26 +7,6 @@
 
 namespace reshuffle {
 
-    Block::Block() : _interval{0, 0}, _owner{-1} {};
-
-    Block::Block(const Interval interval, const RankId owner)
-        : _interval{interval}, _owner{owner} {};
-
-    auto Block::get_interval() const -> const Interval & { return _interval; }
-
-    auto Block::get_owner() const -> RankId { return _owner; }
-
-    auto Block::get_num_elements() const -> int { return _interval.get_length(); }
-
-
-    auto Block::operator==(const Block &other) const -> bool {
-        return _interval == other._interval && _owner == other._owner;
-    }
-
-    auto Block::operator<=>(const Block &other) const -> std::strong_ordering {
-        return _interval <=> other._interval;
-    }
-
     auto operator<<(std::ostream &os, const Block &block) -> std::ostream & {
         return os << "[Interval: " << block.get_interval() << ", id: " << block.get_owner() << "]";
     }
@@ -39,6 +19,7 @@ namespace reshuffle {
         const auto num_elements_first_block = first_block.get_num_elements();
 
         auto joined_blocks = std::vector<Block>{};
+        joined_blocks.reserve(blocks.size());
         joined_blocks.emplace_back(Block{{0, num_elements_first_block}, first_block.get_owner()});
 
         for (const auto &block: blocks | std::views::drop(1)) {
