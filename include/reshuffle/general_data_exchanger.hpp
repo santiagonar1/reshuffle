@@ -49,9 +49,6 @@ namespace reshuffle::internal {
     template<concepts::Exchangeable T, typename Extents>
     auto GeneralDataExchanger<T, Extents>::exchange() const
             -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> {
-        const auto grid_overlay = GridOverlay{_initial_context.get_distribution().get_grid_layout(),
-                                              _final_context.get_distribution().get_grid_layout()};
-
         const auto inter_communicator =
                 InterCommunicator(_initial_context.get_comm(), _final_context.get_comm());
 
@@ -62,7 +59,9 @@ namespace reshuffle::internal {
                 _final_context.get_distribution().get_processor_grid()};
 
         const auto [blocks_to_send, blocks_to_receive] =
-                get_send_and_receive_blocks(grid_overlay, this_rank, IntervalType::LOCAL);
+                get_send_and_receive_blocks(_initial_context.get_distribution().get_grid_layout(),
+                                            _final_context.get_distribution().get_grid_layout(),
+                                            this_rank, IntervalType::LOCAL);
 
         return exchange_impl(blocks_to_send, blocks_to_receive, inter_communicator);
     }

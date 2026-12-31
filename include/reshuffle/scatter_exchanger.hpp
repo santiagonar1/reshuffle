@@ -34,9 +34,6 @@ namespace reshuffle::internal {
     template<concepts::Exchangeable T, typename Extents>
     auto ScatterExchanger<T, Extents>::exchange() const
             -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> {
-        const auto grid_overlay = GridOverlay{_initial_context.get_distribution().get_grid_layout(),
-                                              _final_context.get_distribution().get_grid_layout()};
-
         const auto inter_communicator =
                 InterCommunicator(_initial_context.get_comm(), _final_context.get_comm());
 
@@ -46,17 +43,14 @@ namespace reshuffle::internal {
                 inter_communicator, _initial_context.get_distribution().get_processor_grid(),
                 _final_context.get_distribution().get_processor_grid()};
 
-        const auto [blocks_to_send, blocks_to_receive] =
-                get_send_and_receive_blocks(grid_overlay, this_rank, IntervalType::LOCAL);
+        const auto &initial_grid_layout = _initial_context.get_distribution().get_grid_layout();
+        const auto [blocks_to_send, blocks_to_receive] = get_send_and_receive_blocks(
+                initial_grid_layout, _final_context.get_distribution().get_grid_layout(), this_rank,
+                IntervalType::LOCAL);
 
         // The owner of the first block in the initial grid, which holds all the values
-        auto root_coordinates = Coordinates<Extents::rank()>{};
-        auto found_root = false;
-        grid_overlay.for_each_overlay([&](const auto &overlay) {
-            if (not std::exchange(found_root, true)) {
-                root_coordinates = get_coordinates_origin(overlay);
-            }
-        });
+        const auto root_coordinates =
+                get_owner_coordinates(initial_grid_layout.get_multidimensional_blocks().front());
 
         const auto root_rank_initial_comm =
                 _initial_context.get_distribution().get_processor_grid().get_processor_id(
