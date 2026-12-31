@@ -5,9 +5,9 @@
 #include "cartesian_product.hpp"
 #include "concepts.hpp"
 #include "grid_layout.hpp"
-#include "grid_overlay.hpp"
 #include "mpi_comm_utils.hpp"
 #include "multidimensional_block.hpp"
+#include "multidimensional_overlay.hpp"
 #include "rank_information.hpp"
 
 #include <array>
@@ -32,21 +32,10 @@ namespace reshuffle::internal {
 
     enum class IntervalType { LOCAL, GLOBAL };
 
-    template<std::size_t N>
-    [[nodiscard]] auto get_send_and_receive_blocks(const GridOverlay<N> &grid_overlay,
-                                                   const Coordinates<N> &rank_initial_grid,
-                                                   const Coordinates<N> &rank_final_grid,
-                                                   IntervalType interval_type)
-            -> SendReceiveBlocks<N>;
-
-    template<std::size_t N>
-    [[nodiscard]] auto get_send_and_receive_blocks(const GridOverlay<N> &grid_overlay,
-                                                   const RankInformation<N> &rank_information,
-                                                   IntervalType interval_type)
-            -> SendReceiveBlocks<N>;
-
-    // The same blocks, in the same order, as the overloads that take a GridOverlay, but computed only from the blocks
-    // that this rank owns in each grid: the work does not depend on the total number of blocks, only on this rank's
+    // The blocks this rank sends (owners relative to the final grid) and receives (owners relative to the initial
+    // grid), in the order of the cartesian product of the grids (the last dimension the fastest). They are computed
+    // only from the blocks that this rank owns in each grid: the work does not depend on the total number of blocks,
+    // only on this rank's
     template<std::size_t N>
     [[nodiscard]] auto get_send_and_receive_blocks(const GridLayout<N> &initial_grid_layout,
                                                    const GridLayout<N> &final_grid_layout,
@@ -61,50 +50,6 @@ namespace reshuffle::internal {
                                                    const RankInformation<N> &rank_information,
                                                    IntervalType interval_type)
             -> SendReceiveBlocks<N>;
-
-    template<std::size_t N>
-    auto get_send_and_receive_blocks(const GridOverlay<N> &grid_overlay,
-                                     const Coordinates<N> &rank_initial_grid,
-                                     const Coordinates<N> &rank_final_grid,
-                                     const IntervalType interval_type) -> SendReceiveBlocks<N> {
-        PROFILE_SCOPE_NAMED("get_send_and_receive_blocks");
-
-        auto send_blocks = std::vector<MultidimensionalBlock<N>>{};
-        auto receive_blocks = std::vector<MultidimensionalBlock<N>>{};
-
-        grid_overlay.for_each_overlay([&](const MultidimensionalOverlay<N> &overlay) {
-            const auto owner_initial_grid = get_coordinates_origin(overlay);
-            const auto owner_final_grid = get_coordinates_target(overlay);
-            // The owners in the send_blocks are relative to the final grid
-            if (owner_initial_grid == rank_initial_grid) {
-                send_blocks.emplace_back(get_multidimensional_block_target(overlay));
-            }
-
-            // The owners in the receive_blocks are relative to the initial grid
-            if (owner_final_grid == rank_final_grid) {
-                receive_blocks.emplace_back(get_multidimensional_block_origin(overlay));
-            }
-        });
-
-        switch (interval_type) {
-            case IntervalType::LOCAL:
-                return {make_contiguous(send_blocks), make_contiguous(receive_blocks)};
-            case IntervalType::GLOBAL:
-                return {std::move(send_blocks), std::move(receive_blocks)};
-        }
-
-        throw std::runtime_error("Invalid interval type");
-    }
-
-    template<std::size_t N>
-    [[nodiscard]] auto get_send_and_receive_blocks(const GridOverlay<N> &grid_overlay,
-                                                   const RankInformation<N> &rank_information,
-                                                   IntervalType interval_type)
-            -> SendReceiveBlocks<N> {
-        return get_send_and_receive_blocks(
-                grid_overlay, rank_information.get_initial_rank_coordinates(),
-                rank_information.get_final_rank_coordinates(), interval_type);
-    }
 
     namespace detail {
         template<std::size_t N, typename ToBlock>

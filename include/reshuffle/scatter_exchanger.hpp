@@ -3,7 +3,6 @@
 
 #include "context.hpp"
 #include "data_exchanger.hpp"
-#include "grid_overlay.hpp"
 
 namespace reshuffle::internal {
     template<concepts::Exchangeable T, typename Extents>

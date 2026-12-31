@@ -5,7 +5,6 @@
 #include "context.hpp"
 #include "data_exchanger.hpp"
 #include "dimensions.hpp"
-#include "grid_overlay.hpp"
 #include "inter_communicator.hpp"
 #include "mdspan.hpp"
 #include "mpi_comm_utils.hpp"
