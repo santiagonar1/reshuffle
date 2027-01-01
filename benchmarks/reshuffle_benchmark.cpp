@@ -8,12 +8,16 @@
 
 #include "autopas_particle.hpp"
 #include "null_reporter.hpp"
+#include "trivially_copyable_data.hpp"
 
 using namespace reshuffle;
 using namespace reshuffle::distribution;
 
 using SendType = double;
+// Needs serialization: it is not trivially copyable (it has virtual functions)
 using SerializationType = MoleculeLJ;
+// The same data, but trivially copyable: its bytes are sent as they are
+using TriviallyCopyableType = TriviallyCopyableParticle;
 
 template<typename T>
 double time_shuffle(const std::vector<T> &local_values, const Context<1> &initial_context,
@@ -80,6 +84,7 @@ void shuffle_from_N_to_one(benchmark::State &state) {
     }
 }
 
+template<typename T>
 void shuffle_serialization_from_N_to_one(benchmark::State &state) {
     const auto num_global_values = static_cast<int>(state.range(0));
 
@@ -90,7 +95,7 @@ void shuffle_serialization_from_N_to_one(benchmark::State &state) {
     }
 
     const auto values_per_rank = num_global_values / num_ranks;
-    const auto original_values = std::vector<SerializationType>(values_per_rank);
+    const auto original_values = std::vector<T>(values_per_rank);
 
     const auto initial_processor_grid = ProcessorGrid{num_ranks};
     const auto initial_distribution = BlockWise{{num_global_values}, initial_processor_grid};
@@ -131,6 +136,7 @@ void shuffle_from_one_to_N(benchmark::State &state) {
     }
 }
 
+template<typename T>
 void shuffle_serialization_from_one_to_N(benchmark::State &state) {
     const auto num_global_values = static_cast<int>(state.range(0));
 
@@ -141,8 +147,8 @@ void shuffle_serialization_from_one_to_N(benchmark::State &state) {
     }
 
     const auto original_values = reshuffle::mpi::is_root(MPI_COMM_WORLD)
-                                         ? std::vector<SerializationType>(num_global_values)
-                                         : std::vector<SerializationType>{};
+                                         ? std::vector<T>(num_global_values)
+                                         : std::vector<T>{};
 
     const auto initial_processor_grid = ProcessorGrid{1};
     const auto initial_distribution = BlockWise{{num_global_values}, initial_processor_grid};
@@ -157,6 +163,7 @@ void shuffle_serialization_from_one_to_N(benchmark::State &state) {
     }
 }
 
+template<typename T>
 void shuffle_scatter_from_one_to_N(benchmark::State &state) {
     const auto num_global_values = static_cast<int>(state.range(0));
 
@@ -166,9 +173,8 @@ void shuffle_scatter_from_one_to_N(benchmark::State &state) {
         throw std::runtime_error("Number of values not divisible by number of ranks");
     }
 
-    auto original_values = mpi::is_root(MPI_COMM_WORLD)
-                                   ? std::vector<SerializationType>(num_global_values)
-                                   : std::vector<SerializationType>{};
+    auto original_values =
+            mpi::is_root(MPI_COMM_WORLD) ? std::vector<T>(num_global_values) : std::vector<T>{};
 
     const auto num_values_per_rank = num_global_values / num_ranks;
     auto values_per_rank = std::map<RankId, int>{};
@@ -225,6 +231,7 @@ void shuffle_from_N_to_N(benchmark::State &state) {
     }
 }
 
+template<typename T>
 void shuffle_serialization_from_N_to_N(benchmark::State &state) {
     const auto num_global_values = static_cast<int>(state.range(0));
 
@@ -235,7 +242,7 @@ void shuffle_serialization_from_N_to_N(benchmark::State &state) {
     }
 
     const auto values_per_rank = num_global_values / num_ranks;
-    const auto original_values = std::vector<SerializationType>(values_per_rank);
+    const auto original_values = std::vector<T>(values_per_rank);
 
     const auto initial_processor_grid = ProcessorGrid{num_ranks};
     const auto initial_distribution = BlockWise{{num_global_values}, initial_processor_grid};
@@ -284,14 +291,42 @@ constexpr auto LIMIT = 502'000;
 constexpr auto STEP = 50'000;
 
 BENCHMARK(shuffle_from_N_to_one)->UseManualTime()->DenseRange(START, LIMIT, STEP);
-BENCHMARK(shuffle_serialization_from_N_to_one)->UseManualTime()->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_serialization_from_N_to_one<SerializationType>)
+        ->Name("shuffle_serialization_from_N_to_one")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_serialization_from_N_to_one<TriviallyCopyableType>)
+        ->Name("shuffle_serialization_from_N_to_one_trivially_copyable")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
 BENCHMARK(shuffle_from_one_to_N)->UseManualTime()->DenseRange(START, LIMIT, STEP);
-BENCHMARK(shuffle_serialization_from_one_to_N)->UseManualTime()->DenseRange(START, LIMIT, STEP);
-BENCHMARK(shuffle_scatter_from_one_to_N)->UseManualTime()->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_serialization_from_one_to_N<SerializationType>)
+        ->Name("shuffle_serialization_from_one_to_N")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_serialization_from_one_to_N<TriviallyCopyableType>)
+        ->Name("shuffle_serialization_from_one_to_N_trivially_copyable")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_scatter_from_one_to_N<SerializationType>)
+        ->Name("shuffle_scatter_from_one_to_N")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_scatter_from_one_to_N<TriviallyCopyableType>)
+        ->Name("shuffle_scatter_from_one_to_N_trivially_copyable")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
 BENCHMARK(shuffle_reduction)->UseManualTime()->DenseRange(START, LIMIT, STEP);
 BENCHMARK(shuffle_from_N_to_N_same_distribution)->UseManualTime()->DenseRange(START, LIMIT, STEP);
 BENCHMARK(shuffle_from_N_to_N)->UseManualTime()->DenseRange(START, LIMIT, STEP);
-BENCHMARK(shuffle_serialization_from_N_to_N)->UseManualTime()->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_serialization_from_N_to_N<SerializationType>)
+        ->Name("shuffle_serialization_from_N_to_N")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
+BENCHMARK(shuffle_serialization_from_N_to_N<TriviallyCopyableType>)
+        ->Name("shuffle_serialization_from_N_to_N_trivially_copyable")
+        ->UseManualTime()
+        ->DenseRange(START, LIMIT, STEP);
 
 // The main is rewritten to allow for MPI initializing and for selecting a
 // reporter according to the process rank

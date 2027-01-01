@@ -10,6 +10,7 @@
 #include "autopas_particle.hpp"
 #include "complex_data.hpp"
 #include "context_creation.hpp"
+#include "trivially_copyable_data.hpp"
 
 using namespace reshuffle;
 using namespace reshuffle::mpi;
@@ -112,6 +113,63 @@ TEST(Shuffle, CanShuffleAutoPasParticles) {
     } else {
         EXPECT_THAT(new_values, Eq(std::vector{particle_to_rank_1}));
     }
+}
+
+TEST(Shuffle, CanShuffleTriviallyCopyableParticles) {
+    constexpr auto num_global_values = 2;
+
+    const auto particle_to_rank_0 = TriviallyCopyableParticle{.r = {0, 1, 2},
+                                                              .v = {3, 4, 5},
+                                                              .id = 6,
+                                                              .type_id = 7,
+                                                              .ownership_state = 1};
+    const auto particle_to_rank_1 = TriviallyCopyableParticle{.r = {8, 9, 10},
+                                                              .v = {11, 12, 13},
+                                                              .id = 14,
+                                                              .type_id = 15,
+                                                              .ownership_state = 1};
+
+    const auto values = is_root(MPI_COMM_WORLD)
+                                ? std::vector{particle_to_rank_0, particle_to_rank_1}
+                                : std::vector<TriviallyCopyableParticle>();
+
+    const auto initial_context = create_context(DataLocationSelector::ONLY_RANK_0,
+                                                CommSelector::ALL_RANKS, num_global_values);
+    const auto final_context = create_context(DataLocationSelector::ALL_RANKS,
+                                              CommSelector::ALL_RANKS, num_global_values);
+
+    const auto new_values =
+            shuffle(std::mdspan{values.data(), values.size()}, initial_context, final_context)
+                    .first;
+
+    if (is_root(MPI_COMM_WORLD)) {
+        EXPECT_THAT(new_values, Eq(std::vector{particle_to_rank_0}));
+    } else {
+        EXPECT_THAT(new_values, Eq(std::vector{particle_to_rank_1}));
+    }
+}
+
+TEST(Shuffle, CanShuffleBulkCopyableDataBetweenAllRanks) {
+    constexpr auto num_global_values = 4;
+    const auto rank = get_rank_id(MPI_COMM_WORLD).value();
+
+    // Rank 0 has the values 0 and 1, rank 1 the values 2 and 3. Afterwards, rank 0 has 0 and 2, rank 1 has 1 and 3
+    const auto value = [](const int i) { return PaddedData{static_cast<char>('a' + i), i + 0.5}; };
+    const auto values = std::vector{value(2 * rank), value((2 * rank) + 1)};
+
+    const auto initial_context = create_context(DataLocationSelector::ALL_RANKS,
+                                                CommSelector::ALL_RANKS, num_global_values);
+    const auto final_distribution =
+            BlockCyclic{{num_global_values},
+                        {1},
+                        ProcessorGrid{get_num_ranks(MPI_COMM_WORLD).value()}};
+    const auto final_context = Context{final_distribution, MPI_COMM_WORLD};
+
+    const auto new_values =
+            shuffle(std::mdspan{values.data(), values.size()}, initial_context, final_context)
+                    .first;
+
+    EXPECT_THAT(new_values, Eq(std::vector{value(rank), value(rank + 2)}));
 }
 
 TEST(Shuffle, CanShuffleUsingGeneralDataDistribution) {

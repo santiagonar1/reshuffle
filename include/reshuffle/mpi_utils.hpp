@@ -14,6 +14,8 @@
 
 #include <expected>
 #include <map>
+#include <numeric>
+#include <span>
 
 namespace reshuffle::mpi {
 
@@ -87,6 +89,17 @@ namespace reshuffle::mpi {
         return request;
     }
 
+    // The bytes of the values are sent as they are, from where they are: as for MPI types, the values must not be
+    // modified or destroyed until the request completes
+    template<concepts::BulkCopyable T>
+    [[nodiscard]] auto async_send(std::span<T> values, const RankId destiny, const MPI_Comm &comm)
+            -> MPI_Request {
+        auto request = MPI_Request{};
+        MPI_Isend(values.data(), static_cast<int>(values.size_bytes()), MPI_BYTE, destiny, 0, comm,
+                  &request);
+        return request;
+    }
+
     template<concepts::NeedsSerialization T>
         requires concepts::Serializable<T>
     [[nodiscard]] auto async_send(std::span<T> values, const RankId destiny, const MPI_Comm &comm)
@@ -118,6 +131,18 @@ namespace reshuffle::mpi {
         return {source, std::move(values)};
     }
 
+    // Receives the bytes straight into the values
+    template<concepts::BulkCopyable T>
+    [[nodiscard]] auto block_receive(const MPI_Comm &comm) -> std::pair<RankId, std::vector<T>> {
+        const auto [source, tag, num_bytes] =
+                internal::block_until_message_is_received(MPI_BYTE, comm);
+
+        auto values = std::vector<T>(static_cast<std::size_t>(num_bytes) / sizeof(T));
+        MPI_Recv(values.data(), num_bytes, MPI_BYTE, source, tag, comm, MPI_STATUS_IGNORE);
+
+        return {source, std::move(values)};
+    }
+
     template<concepts::NeedsSerialization T>
         requires concepts::Serializable<T>
     [[nodiscard]] auto block_receive(const MPI_Comm &comm) -> std::pair<RankId, std::vector<T>> {
@@ -130,31 +155,53 @@ namespace reshuffle::mpi {
         return {source, std::move(values)};
     }
 
+    namespace internal {
+        // Scatters the values, each of them sent as units_per_value elements of datatype
+        template<typename T>
+        [[nodiscard]] auto scatter_values_as(std::span<T> values,
+                                             const std::map<RankId, int> &values_per_rank,
+                                             const RankId root, const MPI_Comm &comm,
+                                             MPI_Datatype datatype, const int units_per_value)
+                -> std::vector<T> {
+            const auto num_ranks = get_num_ranks(comm).value();
+
+            auto num_units_per_rank = std::vector<int>(num_ranks);
+            for (int i = 0; i < num_ranks; ++i) {
+                num_units_per_rank[i] =
+                        reshuffle::internal::find(values_per_rank, i).value_or(0) * units_per_value;
+            }
+
+            auto num_units_to_receive{0};
+            MPI_Scatter(num_units_per_rank.data(), 1, MPI_INT, &num_units_to_receive, 1, MPI_INT,
+                        root, comm);
+
+            auto displacements = std::vector<int>(num_ranks + 1);
+            std::partial_sum(num_units_per_rank.begin(), num_units_per_rank.end(),
+                             displacements.begin() + 1);
+
+            auto received_values = std::vector<T>(num_units_to_receive / units_per_value);
+            MPI_Scatterv(values.data(), num_units_per_rank.data(), displacements.data(), datatype,
+                         received_values.data(), num_units_to_receive, datatype, root, comm);
+
+            return received_values;
+        }
+    }// namespace internal
+
     template<concepts::MPIType T>
     [[nodiscard]] auto block_scatter(std::span<T> values,
                                      const std::map<RankId, int> &values_per_rank,
                                      const RankId root, const MPI_Comm &comm) -> std::vector<T> {
-        const auto num_ranks = get_num_ranks(comm).value();
+        return internal::scatter_values_as(values, values_per_rank, root, comm,
+                                           to_mpi_datatype<T>().value(), 1);
+    }
 
-        auto num_values_per_rank = std::vector<int>(num_ranks);
-        for (int i = 0; i < num_ranks; ++i) {
-            num_values_per_rank[i] = reshuffle::internal::find(values_per_rank, i).value_or(0);
-        }
-
-        auto num_values_to_receive{0};
-        MPI_Scatter(num_values_per_rank.data(), 1, MPI_INT, &num_values_to_receive, 1, MPI_INT,
-                    root, comm);
-
-        auto displacements = std::vector<int>(num_ranks + 1);
-        std::partial_sum(num_values_per_rank.begin(), num_values_per_rank.end(),
-                         displacements.begin() + 1);
-
-        auto received_values = std::vector<T>(num_values_to_receive);
-        MPI_Scatterv(values.data(), num_values_per_rank.data(), displacements.data(),
-                     to_mpi_datatype<T>().value(), received_values.data(), num_values_to_receive,
-                     to_mpi_datatype<T>().value(), root, comm);
-
-        return received_values;
+    // The bytes of the values are scattered as they are, and received straight into the values
+    template<concepts::BulkCopyable T>
+    [[nodiscard]] auto block_scatter(std::span<T> values,
+                                     const std::map<RankId, int> &values_per_rank,
+                                     const RankId root, const MPI_Comm &comm) -> std::vector<T> {
+        return internal::scatter_values_as(values, values_per_rank, root, comm, MPI_BYTE,
+                                           static_cast<int>(sizeof(T)));
     }
 
     namespace internal {
@@ -201,8 +248,7 @@ namespace reshuffle::mpi {
 
         template<concepts::FixedSizeSerializable T>
         [[nodiscard]] auto get_num_bytes() -> int {
-            const auto dummy_vector = std::vector<T>(1);
-            return static_cast<int>(reshuffle::internal::serialize(dummy_vector).size());
+            return static_cast<int>(reshuffle::internal::get_serialized_size<T>());
         }
 
         template<concepts::FixedSizeSerializable T>
@@ -211,7 +257,6 @@ namespace reshuffle::mpi {
                                                        const int num_ranks, const RankId root)
                 -> std::tuple<std::vector<T>, std::vector<std::byte>, std::map<RankId, int>> {
             auto bytes_per_rank = std::map<RankId, int>{};
-            const auto dummy_vector = std::vector<T>(1);
             const auto num_bytes_per_value = get_num_bytes<T>();
             auto num_values_per_rank = std::vector<int>(num_ranks);
 

@@ -83,3 +83,25 @@ TEST(Deserialize, WorksWithSpans) {
 
     EXPECT_THAT(non_aggregates, Eq(deserialized_non_aggregates));
 }
+
+TEST(GetSerializedSize, ReturnsTheNumberOfBytesOfOneSerializedValue) {
+    EXPECT_THAT(get_serialized_size<FixedSizeData>(), Eq(sizeof(int)));
+}
+
+TEST(Serialize, ProducesExactlyTheBytesOfTheValuesForFixedSizeData) {
+    const auto values = std::vector{FixedSizeData{1}, FixedSizeData{2}, FixedSizeData{3}};
+
+    const auto bytes = serialize(values);
+
+    EXPECT_THAT(bytes.size(), Eq(values.size() * get_serialized_size<FixedSizeData>()));
+    EXPECT_THAT(deserialize<FixedSizeData>(bytes), Eq(values));
+}
+
+TEST(Serialize, WorksWithNoValues) {
+    const auto values = std::vector<FixedSizeData>{};
+
+    const auto bytes = serialize(values);
+
+    EXPECT_TRUE(bytes.empty());
+    EXPECT_TRUE(deserialize<FixedSizeData>(bytes).empty());
+}

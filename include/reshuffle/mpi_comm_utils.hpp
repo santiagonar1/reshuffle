@@ -27,7 +27,7 @@ namespace reshuffle::internal {
     }
 
     // Sends that have been started but not completed. The serialized values (only used for types that need
-    // serialization) must outlive the requests, since MPI reads them until the sends complete: keep this object alive
+    // serialization and are not BulkCopyable) must outlive the requests, since MPI reads them until the sends complete: keep this object alive
     // until wait() returns
     struct PendingSends {
         std::vector<std::vector<std::byte>> serialized_values;
@@ -54,7 +54,8 @@ namespace reshuffle::internal {
                     rank, InterCommunicator::SelectCommunicator::FINAL_COMM);
             auto values_to_send = values.subspan(interval.get_left_bound(), num_values);
 
-            if constexpr (concepts::MPIType<std::remove_cv_t<T>>) {
+            if constexpr (concepts::MPIType<std::remove_cv_t<T>> or
+                          concepts::BulkCopyable<std::remove_cv_t<T>>) {
                 pending_sends.requests.emplace_back(mpi::async_send(values_to_send, destiny, comm));
             } else {
                 // Moving the vector into serialized_values keeps its buffer where it is, so the pointer given to

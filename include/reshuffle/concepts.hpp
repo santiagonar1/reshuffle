@@ -27,6 +27,18 @@ namespace reshuffle::concepts {
     template<typename T>
     concept FixedSizeSerializable = internal::is_fixed_size_serializable_v<T>;
 
+    // Types that need serialization, but whose bytes can be sent as they are: they are copied into a T on the
+    // receiver, without serializing or deserializing them. This requires every rank to use the same representation
+    // of T (same architecture and compiler), and that T has no pointer members (their addresses would be copied).
+    // Types with their own serialize function are left to it, since it may skip or transform some members.
+    //
+    // It is defined from NeedsSerialization and Serializable so that it subsumes them: an overload for
+    // BulkCopyable types is preferred to one for NeedsSerialization and Serializable types
+    template<typename T>
+    concept BulkCopyable =
+            NeedsSerialization<T> && Serializable<T> && std::is_trivially_copyable_v<T> &&
+            std::is_default_constructible_v<T> && !zpp::bits::concepts::has_serialize<T>;
+
     template<typename T>
     concept Exchangeable = concepts::FundamentalType<T> or concepts::Serializable<T>;
 
