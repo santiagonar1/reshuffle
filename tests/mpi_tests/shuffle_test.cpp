@@ -172,6 +172,47 @@ TEST(Shuffle, CanShuffleBulkCopyableDataBetweenAllRanks) {
     EXPECT_THAT(new_values, Eq(std::vector{value(rank), value(rank + 2)}));
 }
 
+// Regression test: an N→N shuffle of serialized values used to deadlock as soon as the messages were larger than the
+// MPI eager limit (a few KB to a few tens of KB), because every rank waited for its sends to complete before receiving
+// anything. Here every rank sends every other rank several MB. A deadlock makes the test time out
+TEST(Shuffle, CanShuffleSerializedValuesBetweenAllRanksInMessagesAboveTheEagerLimit) {
+    constexpr auto num_values_per_rank = 400'000;
+    constexpr auto block_size = 1'000;
+    const auto num_ranks = get_num_ranks(MPI_COMM_WORLD).value();
+    const auto rank = get_rank_id(MPI_COMM_WORLD).value();
+    const auto num_global_values = num_values_per_rank * num_ranks;
+
+    const auto value = [](const int i) { return AggregateData{"value", i}; };
+
+    const auto values = [&] {
+        auto local_values = std::vector<AggregateData>{};
+        local_values.reserve(num_values_per_rank);
+        for (int i = rank * num_values_per_rank; i < (rank + 1) * num_values_per_rank; ++i) {
+            local_values.push_back(value(i));
+        }
+        return local_values;
+    }();
+
+    const auto initial_context =
+            Context{BlockWise{{num_global_values}, ProcessorGrid{num_ranks}}, MPI_COMM_WORLD};
+    const auto final_context =
+            Context{BlockCyclic{{num_global_values}, {block_size}, ProcessorGrid{num_ranks}},
+                    MPI_COMM_WORLD};
+
+    const auto new_values =
+            shuffle(std::mdspan{values.data(), values.size()}, initial_context, final_context)
+                    .first;
+
+    // With the block-cyclic distribution, this rank owns every num_ranks-th block, starting at its own
+    auto expected_values = std::vector<AggregateData>{};
+    expected_values.reserve(num_values_per_rank);
+    for (int i = 0; i < num_global_values; ++i) {
+        if ((i / block_size) % num_ranks == rank) { expected_values.push_back(value(i)); }
+    }
+    ASSERT_THAT(new_values.size(), Eq(expected_values.size()));
+    EXPECT_TRUE(new_values == expected_values);
+}
+
 TEST(Shuffle, CanShuffleUsingGeneralDataDistribution) {
     constexpr auto num_global_values = 4;
     const auto values = is_root(MPI_COMM_WORLD) ? std::vector{2, 3} : std::vector{0, 1};
