@@ -100,6 +100,8 @@ namespace {
     };
 
     struct TriviallyCopyableWithSerializeFunction {
+        // zpp::bits calls a non-const operator() on the archive, so it cannot be a reference to const
+        // cppcheck-suppress constParameterReference
         static constexpr auto serialize(auto &archive, auto &self) { return archive(self.value); }
         int value{};
     };
