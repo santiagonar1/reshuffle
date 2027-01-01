@@ -4,8 +4,12 @@
 #include <reshuffle/concepts.hpp>
 
 #include "aggregate_data.hpp"
+#include "autopas_particle.hpp"
 #include "fixed_size_data.hpp"
 #include "non_aggregate_data.hpp"
+#include "trivially_copyable_data.hpp"
+
+#include <array>
 
 using namespace reshuffle::concepts;
 
@@ -87,4 +91,44 @@ TEST(AnInt, AnIntReferenceIsAnInt) { static_assert(Int<int &>, "An int& must be 
 
 TEST(AnInt, AConstReferenceToIntIsInt) {
     static_assert(Int<const int &>, "A const int& must be an integer");
+}
+
+namespace {
+    struct TriviallyCopyableWithSerializeMembers {
+        using serialize = zpp::bits::members<1>;
+        int value{};
+    };
+
+    struct TriviallyCopyableWithSerializeFunction {
+        // zpp::bits calls a non-const operator() on the archive, so it cannot be a reference to const
+        // cppcheck-suppress constParameterReference
+        static constexpr auto serialize(auto &archive, auto &self) { return archive(self.value); }
+        int value{};
+    };
+}// namespace
+
+TEST(BulkCopyableData, IsTriviallyCopyableDataThatNeedsSerialization) {
+    static_assert(BulkCopyable<FixedSizeData>, "A struct of an int must be BulkCopyable");
+    static_assert(BulkCopyable<TriviallyCopyableParticle>,
+                  "A struct of arrays and numbers must be BulkCopyable");
+    static_assert(BulkCopyable<PaddedData>, "Padding does not prevent being BulkCopyable");
+    static_assert(BulkCopyable<std::array<double, 3>>,
+                  "A std::array of doubles must be BulkCopyable");
+}
+
+TEST(BulkCopyableData, IsNotAnMPIType) {
+    static_assert(!BulkCopyable<int>, "An int is sent as an MPI type, not as bytes");
+    static_assert(!BulkCopyable<std::byte>, "An std::byte is sent as an MPI type, not as bytes");
+}
+
+TEST(BulkCopyableData, CannotBeDataThatIsNotTriviallyCopyable) {
+    static_assert(!BulkCopyable<AggregateData>, "Data with a std::string is not BulkCopyable");
+    static_assert(!BulkCopyable<MoleculeLJ>, "Data with virtual functions is not BulkCopyable");
+}
+
+TEST(BulkCopyableData, CannotBeDataWithItsOwnSerialize) {
+    static_assert(!BulkCopyable<TriviallyCopyableWithSerializeMembers>,
+                  "Data with its own serialize is serialized with it");
+    static_assert(!BulkCopyable<TriviallyCopyableWithSerializeFunction>,
+                  "Data with its own serialize is serialized with it");
 }

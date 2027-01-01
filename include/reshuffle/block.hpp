@@ -1,6 +1,7 @@
 #ifndef RESHUFFLE_BLOCK_HPP
 #define RESHUFFLE_BLOCK_HPP
 
+#include <compare>
 #include <map>
 #include <span>
 #include <utility>
@@ -30,6 +31,27 @@ namespace reshuffle {
     };
 
     auto operator<<(std::ostream &os, const Block &block) -> std::ostream &;
+
+    // The small members are defined here, in the header, so that they can be inlined: they are called for every block
+    // in the hot paths of a shuffle
+    inline Block::Block() : _interval{0, 0}, _owner{-1} {}
+
+    inline Block::Block(const Interval interval, const RankId owner)
+        : _interval{interval}, _owner{owner} {}
+
+    inline auto Block::get_interval() const -> const Interval & { return _interval; }
+
+    inline auto Block::get_owner() const -> RankId { return _owner; }
+
+    inline auto Block::get_num_elements() const -> int { return _interval.get_length(); }
+
+    inline auto Block::operator==(const Block &other) const -> bool {
+        return _interval == other._interval && _owner == other._owner;
+    }
+
+    inline auto Block::operator<=>(const Block &other) const -> std::strong_ordering {
+        return _interval <=> other._interval;
+    }
 
     // Takes a group of disjoint blocks and transform them in a series of
     // contiguous blocks

@@ -67,7 +67,11 @@ namespace reshuffle::distribution {
                 -> std::vector<MultidimensionalBlock<N>>;
 
     private:
-        //
+        // Always false: this distribution keeps no parameters besides its processor grid and its grid layout, so only
+        // comparing the layouts can tell whether two are equal
+        [[nodiscard]] auto has_same_parameters(const DataDistribution<N> &other) const
+                -> bool override;
+
         const ProcessorGrid<N> _processor_grid;
         const GridLayout<N> _grid_layout;
 
@@ -133,6 +137,13 @@ namespace reshuffle::distribution {
     template<std::size_t N>
     auto GeneralDataDistribution<N>::clone() const -> std::unique_ptr<DataDistribution<N>> {
         return std::make_unique<GeneralDataDistribution>(*this);
+    }
+
+    template<std::size_t N>
+    auto
+    GeneralDataDistribution<N>::has_same_parameters(const DataDistribution<N> & /*other*/) const
+            -> bool {
+        return false;
     }
 
     //TODO: Should I check also for repeated intervals?

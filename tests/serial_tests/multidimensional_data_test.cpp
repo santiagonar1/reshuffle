@@ -3,6 +3,9 @@
 
 #include <reshuffle/multidimensional_data.hpp>
 
+#include <numeric>
+#include <utility>
+
 using namespace reshuffle::internal;
 using namespace reshuffle;
 
@@ -82,6 +85,84 @@ TEST(ExtractData, ThrowsIfBlockIsOutOfBoundsIn2D) {
                  std::out_of_range);
 }
 
+TEST(AppendData, AppendsTheDataOfABlockIn1D) {
+    constexpr auto dummy_owner = -1;
+    const auto data = std::vector{0, 1, 2, 3, 4, 5};
+    auto destination = std::vector{-1};
+
+    append_data(std::mdspan{data.data(), 6}, MultidimensionalBlock<1>{Block{{2, 5}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{-1, 2, 3, 4}));
+}
+
+TEST(AppendData, AppendsTheDataOfABlockRowByRowIn2D) {
+    constexpr auto dummy_owner = -1;
+    // 0 1 2
+    // 3 4 5
+    // 6 7 8
+    const auto data = std::vector{0, 1, 2, 3, 4, 5, 6, 7, 8};
+    auto destination = std::vector{-1};
+
+    append_data(std::mdspan{data.data(), 3, 3},
+                MultidimensionalBlock<2>{Block{{1, 3}, dummy_owner}, Block{{0, 2}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{-1, 3, 4, 6, 7}));
+}
+
+TEST(AppendData, AppendsTheDataOfABlockRowByRowIn3D) {
+    constexpr auto dummy_owner = -1;
+    // A 2x2x3 array with the values 0 to 11
+    auto data = std::vector<int>(12);
+    std::ranges::iota(data, 0);
+    auto destination = std::vector<int>{};
+
+    append_data(std::mdspan{std::as_const(data).data(), 2, 2, 3},
+                MultidimensionalBlock<3>{Block{{0, 2}, dummy_owner}, Block{{1, 2}, dummy_owner},
+                                         Block{{1, 3}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{4, 5, 10, 11}));
+}
+
+TEST(AppendData, AppendsNothingForAnEmptyBlock) {
+    constexpr auto dummy_owner = -1;
+    const auto data = std::vector{0, 1, 2, 3};
+    auto destination = std::vector{-1};
+
+    append_data(std::mdspan{data.data(), 2, 2},
+                MultidimensionalBlock<2>{Block{{0, 2}, dummy_owner}, Block{{1, 1}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{-1}));
+}
+
+TEST(AppendData, ThrowsIfTheBlockIsOutOfBounds) {
+    constexpr auto dummy_owner = -1;
+    const auto data = std::vector{0, 1, 2, 3};
+    auto destination = std::vector<int>{};
+
+    EXPECT_THROW(append_data(std::mdspan{data.data(), 2, 2},
+                             MultidimensionalBlock<2>{Block{{1, 3}, dummy_owner},
+                                                      Block{{0, 2}, dummy_owner}},
+                             destination),
+                 std::out_of_range);
+}
+
+TEST(ExtractData, ReturnsTheDataContainedInMultidimensionalBlockRangeIn3D) {
+    constexpr auto dummy_owner = -1;
+    auto data = std::vector<int>(12);
+    std::ranges::iota(data, 0);
+
+    const auto values = extract_data(std::mdspan{std::as_const(data).data(), 2, 2, 3},
+                                     MultidimensionalBlock<3>{Block{{1, 2}, dummy_owner},
+                                                              Block{{0, 2}, dummy_owner},
+                                                              Block{{0, 2}, dummy_owner}});
+
+    EXPECT_THAT(values, Eq(std::vector{6, 7, 9, 10}));
+}
+
 TEST(CopyData, CopiesDataToMultidimensionalBlockRangeIn1D) {
     constexpr auto dummy_owner = -1;
 
@@ -113,6 +194,100 @@ TEST(CopyData, CopiesDataToMultidimensionalBlockRangeIn2D) {
 
     copy_data(std::span{values}, destiny_mdspan, block);
     EXPECT_THAT(destiny, Eq(std::vector{0, -1, -1, 1, -1, -1}));
+}
+
+TEST(CopyBlock, CopiesABlockIntoAnotherPlaceIn1D) {
+    constexpr auto dummy_owner = -1;
+
+    const auto origin = std::vector{0, 1, 2, 3, 4, 5};
+    auto destiny = std::vector<int>(4, -1);
+
+    copy_block(std::mdspan{origin.data(), 6}, MultidimensionalBlock<1>{Block{{3, 5}, dummy_owner}},
+               std::mdspan{destiny.data(), 4},
+               MultidimensionalBlock<1>{Block{{1, 3}, dummy_owner}});
+
+    EXPECT_THAT(destiny, Eq(std::vector{-1, 3, 4, -1}));
+}
+
+TEST(CopyBlock, CopiesABlockIntoAnotherPlaceIn2D) {
+    constexpr auto dummy_owner = -1;
+
+    // 0 1 2
+    // 3 4 5
+    // 6 7 8
+    const auto origin = std::vector{0, 1, 2, 3, 4, 5, 6, 7, 8};
+    const auto origin_block =
+            MultidimensionalBlock<2>{Block{{1, 3}, dummy_owner}, Block{{1, 3}, dummy_owner}};
+
+    // Into the top-left corner of a 2x4 destiny
+    auto destiny = std::vector<int>(8, -1);
+    const auto destiny_block =
+            MultidimensionalBlock<2>{Block{{0, 2}, dummy_owner}, Block{{0, 2}, dummy_owner}};
+
+    copy_block(std::mdspan{origin.data(), 3, 3}, origin_block, std::mdspan{destiny.data(), 2, 4},
+               destiny_block);
+
+    EXPECT_THAT(destiny, Eq(std::vector{4, 5, -1, -1, 7, 8, -1, -1}));
+}
+
+TEST(CopyBlock, CopiesABlockIntoAnotherPlaceIn3D) {
+    constexpr auto dummy_owner = -1;
+
+    // A 2x2x2 cube with the values 0 to 7
+    const auto origin = std::vector{0, 1, 2, 3, 4, 5, 6, 7};
+    // The second layer, second column: 5 and 7
+    const auto origin_block = MultidimensionalBlock<3>{
+            Block{{1, 2}, dummy_owner}, Block{{0, 2}, dummy_owner}, Block{{1, 2}, dummy_owner}};
+
+    // Into the first column of a 1x2x3 destiny
+    auto destiny = std::vector<int>(6, -1);
+    const auto destiny_block = MultidimensionalBlock<3>{
+            Block{{0, 1}, dummy_owner}, Block{{0, 2}, dummy_owner}, Block{{0, 1}, dummy_owner}};
+
+    copy_block(std::mdspan{origin.data(), 2, 2, 2}, origin_block,
+               std::mdspan{destiny.data(), 1, 2, 3}, destiny_block);
+
+    EXPECT_THAT(destiny, Eq(std::vector{5, -1, -1, 7, -1, -1}));
+}
+
+TEST(CopyBlock, DoesNothingForAnEmptyBlock) {
+    constexpr auto dummy_owner = -1;
+
+    const auto origin = std::vector{0, 1, 2, 3};
+    auto destiny = std::vector<int>(4, -1);
+    const auto empty_block =
+            MultidimensionalBlock<2>{Block{{0, 2}, dummy_owner}, Block{{1, 1}, dummy_owner}};
+
+    copy_block(std::mdspan{origin.data(), 2, 2}, empty_block, std::mdspan{destiny.data(), 2, 2},
+               empty_block);
+
+    EXPECT_THAT(destiny, Eq(std::vector{-1, -1, -1, -1}));
+}
+
+TEST(CopyBlock, ThrowsIfTheBlocksHaveDifferentDimensions) {
+    constexpr auto dummy_owner = -1;
+
+    const auto origin = std::vector{0, 1, 2, 3};
+    auto destiny = std::vector<int>(4, -1);
+
+    EXPECT_THROW(copy_block(std::mdspan{origin.data(), 4},
+                            MultidimensionalBlock<1>{Block{{0, 2}, dummy_owner}},
+                            std::mdspan{destiny.data(), 4},
+                            MultidimensionalBlock<1>{Block{{0, 3}, dummy_owner}}),
+                 std::invalid_argument);
+}
+
+TEST(CopyBlock, ThrowsIfTheOriginBlockIsOutOfBounds) {
+    constexpr auto dummy_owner = -1;
+
+    const auto origin = std::vector{0, 1, 2, 3};
+    auto destiny = std::vector<int>(4, -1);
+
+    EXPECT_THROW(copy_block(std::mdspan{origin.data(), 4},
+                            MultidimensionalBlock<1>{Block{{3, 5}, dummy_owner}},
+                            std::mdspan{destiny.data(), 4},
+                            MultidimensionalBlock<1>{Block{{0, 2}, dummy_owner}}),
+                 std::out_of_range);
 }
 
 TEST(GetNumElementsPerProcessor, ReturnsNumberOfElementsBasedOnMultidimensionalBlocks) {

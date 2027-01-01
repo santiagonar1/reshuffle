@@ -6,7 +6,10 @@
 using namespace reshuffle;
 using namespace reshuffle::internal;
 
+using testing::ElementsAreArray;
 using testing::Eq;
+using testing::IsEmpty;
+using testing::Optional;
 
 auto get_blocks(int num_blocks) -> std::vector<Block>;
 
@@ -156,4 +159,74 @@ auto get_blocks(const int num_blocks) -> std::vector<Block> {
     blocks.reserve(num_blocks);
     for (int i = 0; i < num_blocks; ++i) { blocks.push_back(Block{{i, i + 1}, i}); }
     return blocks;
+}
+
+TEST(GridLayout, CanReturnTheBlocksOfAnOwner) {
+    // 0  2  4  6  8  9
+    // |0-|1-|2-|0-|1-|
+    const auto blocks = std::vector{Block{{0, 2}, 0}, Block{{2, 4}, 1}, Block{{4, 6}, 2},
+                                    Block{{6, 8}, 0}, Block{{8, 9}, 1}};
+    const auto grid_layout = GridLayout(std::array{blocks});
+
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 0),
+                Optional(ElementsAreArray({Block{{0, 2}, 0}, Block{{6, 8}, 0}})));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 1),
+                Optional(ElementsAreArray({Block{{2, 4}, 1}, Block{{8, 9}, 1}})));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 2),
+                Optional(ElementsAreArray({Block{{4, 6}, 2}})));
+}
+
+TEST(GridLayout, ReturnsNoBlocksForAnOwnerWithoutBlocks) {
+    const auto blocks = std::vector{Block{{0, 2}, 0}, Block{{2, 4}, 1}};
+    const auto grid_layout = GridLayout(std::array{blocks});
+
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 2), Optional(IsEmpty()));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, INVALID_RANK_ID), Optional(IsEmpty()));
+}
+
+TEST(GridLayout, CanReturnTheBlocksOfAnOwnerIn2D) {
+    //       0     3     6
+    //     0 +-----+-----+
+    //       |(0,0)|(0,1)|
+    //     2 +-----+-----+
+    //       |(1,0)|(1,1)|
+    //     5 +-----+-----+
+    //       |(0,0)|(0,1)|
+    //     7 +-----+-----+
+    const auto y_blocks = std::vector{Block{{0, 2}, 0}, Block{{2, 5}, 1}, Block{{5, 7}, 0}};
+    const auto x_blocks = std::vector{Block{{0, 3}, 0}, Block{{3, 6}, 1}};
+    const auto grid_layout = GridLayout(std::array{y_blocks, x_blocks});
+
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 0),
+                Optional(ElementsAreArray({Block{{0, 2}, 0}, Block{{5, 7}, 0}})));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 1),
+                Optional(ElementsAreArray({Block{{2, 5}, 1}})));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(1, 0),
+                Optional(ElementsAreArray({Block{{0, 3}, 0}})));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(1, 1),
+                Optional(ElementsAreArray({Block{{3, 6}, 1}})));
+}
+
+TEST(GridLayout, CanReturnTheBlocksOfAnOwnerWhenBuiltFromMultidimensionalBlocks) {
+    const auto multidimensional_blocks =
+            std::vector{MultidimensionalBlock<2>{Block{{0, 2}, 0}, Block{{0, 3}, 0}},
+                        MultidimensionalBlock<2>{Block{{0, 2}, 0}, Block{{3, 6}, 1}},
+                        MultidimensionalBlock<2>{Block{{2, 5}, 1}, Block{{0, 3}, 0}},
+                        MultidimensionalBlock<2>{Block{{2, 5}, 1}, Block{{3, 6}, 1}}};
+    const auto grid_layout = GridLayout(multidimensional_blocks);
+
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(0, 1),
+                Optional(ElementsAreArray({Block{{2, 5}, 1}})));
+    EXPECT_THAT(grid_layout.get_blocks_owned_by(1, 0),
+                Optional(ElementsAreArray({Block{{0, 3}, 0}})));
+}
+
+TEST(GridLayout, FailsWhenAskedForTheBlocksOfAnOwnerInADimensionOutOfRange) {
+    const auto blocks = std::vector{Block{{0, 2}, 0}, Block{{2, 4}, 1}};
+    const auto grid_layout = GridLayout(std::array{blocks});
+
+    const auto result = grid_layout.get_blocks_owned_by(1, 0);
+
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), GridLayoutError::DIMENSION_OUT_OF_RANGE);
 }

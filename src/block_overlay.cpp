@@ -1,12 +1,36 @@
 #include "reshuffle/block_overlay.hpp"
 
+#include <algorithm>
+#include <format>
 #include <ostream>
+#include <stdexcept>
 #include <utility>
 
 namespace reshuffle::internal {
 
-    auto check_bounds(const std::vector<Block> &origin_blocks,
-                      const std::vector<Block> &target_blocks) -> void;
+    namespace {
+        // Calls emit(own_block, other_block) for each own block and each of the other blocks that overlaps it, in the
+        // order of the blocks. other_blocks must be sorted and contiguous, so that the first one that overlaps an own
+        // block can be found with a binary search, and the rest follow it
+        template<typename Emit>
+        auto for_each_overlapping(const std::span<const Block> own_blocks,
+                                  const std::vector<Block> &other_blocks, Emit emit) -> void {
+            for (const auto &own_block: own_blocks) {
+                const auto &own_interval = own_block.get_interval();
+                // The first other block that ends after the own block starts
+                auto other = std::ranges::partition_point(
+                        other_blocks, [&own_interval](const Block &other_block) {
+                            return other_block.get_interval().get_right_bound() <=
+                                   own_interval.get_left_bound();
+                        });
+                for (; other != other_blocks.end() and
+                       other->get_interval().get_left_bound() < own_interval.get_right_bound();
+                     ++other) {
+                    emit(own_block, *other);
+                }
+            }
+        }
+    }// namespace
 
     auto get_blocks_overlay(const Block &origin, const Block &target)
             -> std::optional<BlockOverlay> {
@@ -47,6 +71,32 @@ namespace reshuffle::internal {
             if (missed_an_overlap) { pos_target_grid--; }
         }
 
+        return result;
+    }
+
+    auto get_blocks_overlay_of_origin(const std::span<const Block> origin_blocks,
+                                      const std::vector<Block> &target_blocks)
+            -> std::vector<BlockOverlay> {
+        auto result = std::vector<BlockOverlay>{};
+        for_each_overlapping(origin_blocks, target_blocks,
+                             [&result](const Block &origin, const Block &target) {
+                                 if (const auto overlay = get_blocks_overlay(origin, target)) {
+                                     result.push_back(*overlay);
+                                 }
+                             });
+        return result;
+    }
+
+    auto get_blocks_overlay_of_target(const std::vector<Block> &origin_blocks,
+                                      const std::span<const Block> target_blocks)
+            -> std::vector<BlockOverlay> {
+        auto result = std::vector<BlockOverlay>{};
+        for_each_overlapping(target_blocks, origin_blocks,
+                             [&result](const Block &target, const Block &origin) {
+                                 if (auto overlay = get_blocks_overlay(origin, target)) {
+                                     result.push_back(*overlay);
+                                 }
+                             });
         return result;
     }
 

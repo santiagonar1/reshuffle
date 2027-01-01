@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <reshuffle/block_cyclic.hpp>
+#include <reshuffle/block_wise.hpp>
 
 using namespace reshuffle;
 using namespace reshuffle::internal;
@@ -127,6 +128,32 @@ TEST(BlockCyclic, CanBeCloned) {
 
     const auto clone = distribution.clone();
     EXPECT_THAT(*clone, Eq(distribution));
+}
+
+TEST(BlockCyclic, DiffersFromABlockCyclicWithOtherParameters) {
+    const auto distribution = BlockCyclic{{100, 60}, {10, 6}, ProcessorGrid{4, 3}};
+
+    EXPECT_FALSE((distribution == BlockCyclic{{100, 61}, {10, 6}, ProcessorGrid{4, 3}}));
+    EXPECT_FALSE((distribution == BlockCyclic{{100, 60}, {10, 5}, ProcessorGrid{4, 3}}));
+    EXPECT_FALSE((distribution == BlockCyclic{{100, 60}, {10, 6}, ProcessorGrid{3, 4}}));
+}
+
+// Equality is about the blocks, not the parameters: different parameters can give the same blocks
+TEST(BlockCyclic, IsEqualToADistributionWithOtherParametersButTheSameBlocks) {
+    // With a block size of 10 or more, the 10 values are one block
+    EXPECT_TRUE((BlockCyclic{{10}, {10}, ProcessorGrid{1}} ==
+                 BlockCyclic{{10}, {20}, ProcessorGrid{1}}));
+
+    // Blocks of 25 over 4 processors are a block-wise distribution of 100 values
+    const auto block_cyclic = BlockCyclic{{100}, {25}, ProcessorGrid{4}};
+    const auto block_wise = BlockWise{{100}, ProcessorGrid{4}};
+    EXPECT_TRUE(block_cyclic == block_wise);
+    EXPECT_TRUE(block_wise == block_cyclic);
+}
+
+TEST(BlockCyclic, DiffersFromABlockWiseWithOtherBlocks) {
+    EXPECT_FALSE(
+            (BlockCyclic{{100}, {10}, ProcessorGrid{4}} == BlockWise{{100}, ProcessorGrid{4}}));
 }
 
 TEST(IsBlockWise, ReturnsTrueIfDistributionIsBlockWise) {

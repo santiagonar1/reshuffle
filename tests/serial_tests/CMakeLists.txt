@@ -8,6 +8,7 @@ function(reshuffle_register_test TEST_NAME)
 
     target_include_directories(${TEST_NAME}
             PRIVATE include
+            PRIVATE ${PROJECT_SOURCE_DIR}/tests/common/include
     )
 
     # link the Google test infrastructure, mocking library, and a default main function to

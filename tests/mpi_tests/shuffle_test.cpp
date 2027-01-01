@@ -10,6 +10,7 @@
 #include "autopas_particle.hpp"
 #include "complex_data.hpp"
 #include "context_creation.hpp"
+#include "trivially_copyable_data.hpp"
 
 using namespace reshuffle;
 using namespace reshuffle::mpi;
@@ -112,6 +113,104 @@ TEST(Shuffle, CanShuffleAutoPasParticles) {
     } else {
         EXPECT_THAT(new_values, Eq(std::vector{particle_to_rank_1}));
     }
+}
+
+TEST(Shuffle, CanShuffleTriviallyCopyableParticles) {
+    constexpr auto num_global_values = 2;
+
+    const auto particle_to_rank_0 = TriviallyCopyableParticle{.r = {0, 1, 2},
+                                                              .v = {3, 4, 5},
+                                                              .id = 6,
+                                                              .type_id = 7,
+                                                              .ownership_state = 1};
+    const auto particle_to_rank_1 = TriviallyCopyableParticle{.r = {8, 9, 10},
+                                                              .v = {11, 12, 13},
+                                                              .id = 14,
+                                                              .type_id = 15,
+                                                              .ownership_state = 1};
+
+    const auto values = is_root(MPI_COMM_WORLD)
+                                ? std::vector{particle_to_rank_0, particle_to_rank_1}
+                                : std::vector<TriviallyCopyableParticle>();
+
+    const auto initial_context = create_context(DataLocationSelector::ONLY_RANK_0,
+                                                CommSelector::ALL_RANKS, num_global_values);
+    const auto final_context = create_context(DataLocationSelector::ALL_RANKS,
+                                              CommSelector::ALL_RANKS, num_global_values);
+
+    const auto new_values =
+            shuffle(std::mdspan{values.data(), values.size()}, initial_context, final_context)
+                    .first;
+
+    if (is_root(MPI_COMM_WORLD)) {
+        EXPECT_THAT(new_values, Eq(std::vector{particle_to_rank_0}));
+    } else {
+        EXPECT_THAT(new_values, Eq(std::vector{particle_to_rank_1}));
+    }
+}
+
+TEST(Shuffle, CanShuffleBulkCopyableDataBetweenAllRanks) {
+    constexpr auto num_global_values = 4;
+    const auto rank = get_rank_id(MPI_COMM_WORLD).value();
+
+    // Rank 0 has the values 0 and 1, rank 1 the values 2 and 3. Afterwards, rank 0 has 0 and 2, rank 1 has 1 and 3
+    const auto value = [](const int i) { return PaddedData{static_cast<char>('a' + i), i + 0.5}; };
+    const auto values = std::vector{value(2 * rank), value((2 * rank) + 1)};
+
+    const auto initial_context = create_context(DataLocationSelector::ALL_RANKS,
+                                                CommSelector::ALL_RANKS, num_global_values);
+    const auto final_distribution =
+            BlockCyclic{{num_global_values},
+                        {1},
+                        ProcessorGrid{get_num_ranks(MPI_COMM_WORLD).value()}};
+    const auto final_context = Context{final_distribution, MPI_COMM_WORLD};
+
+    const auto new_values =
+            shuffle(std::mdspan{values.data(), values.size()}, initial_context, final_context)
+                    .first;
+
+    EXPECT_THAT(new_values, Eq(std::vector{value(rank), value(rank + 2)}));
+}
+
+// Regression test: an N→N shuffle of serialized values used to deadlock as soon as the messages were larger than the
+// MPI eager limit (a few KB to a few tens of KB), because every rank waited for its sends to complete before receiving
+// anything. Here every rank sends every other rank several MB. A deadlock makes the test time out
+TEST(Shuffle, CanShuffleSerializedValuesBetweenAllRanksInMessagesAboveTheEagerLimit) {
+    constexpr auto num_values_per_rank = 400'000;
+    constexpr auto block_size = 1'000;
+    const auto num_ranks = get_num_ranks(MPI_COMM_WORLD).value();
+    const auto rank = get_rank_id(MPI_COMM_WORLD).value();
+    const auto num_global_values = num_values_per_rank * num_ranks;
+
+    const auto value = [](const int i) { return AggregateData{"value", i}; };
+
+    const auto values = [&] {
+        auto local_values = std::vector<AggregateData>{};
+        local_values.reserve(num_values_per_rank);
+        for (int i = rank * num_values_per_rank; i < (rank + 1) * num_values_per_rank; ++i) {
+            local_values.push_back(value(i));
+        }
+        return local_values;
+    }();
+
+    const auto initial_context =
+            Context{BlockWise{{num_global_values}, ProcessorGrid{num_ranks}}, MPI_COMM_WORLD};
+    const auto final_context =
+            Context{BlockCyclic{{num_global_values}, {block_size}, ProcessorGrid{num_ranks}},
+                    MPI_COMM_WORLD};
+
+    const auto new_values =
+            shuffle(std::mdspan{values.data(), values.size()}, initial_context, final_context)
+                    .first;
+
+    // With the block-cyclic distribution, this rank owns every num_ranks-th block, starting at its own
+    auto expected_values = std::vector<AggregateData>{};
+    expected_values.reserve(num_values_per_rank);
+    for (int i = 0; i < num_global_values; ++i) {
+        if ((i / block_size) % num_ranks == rank) { expected_values.push_back(value(i)); }
+    }
+    ASSERT_THAT(new_values.size(), Eq(expected_values.size()));
+    EXPECT_TRUE(new_values == expected_values);
 }
 
 TEST(Shuffle, CanShuffleUsingGeneralDataDistribution) {

@@ -10,12 +10,18 @@
 #include "utils.hpp"
 
 #include <algorithm>
+#include <expected>
+#include <map>
 #include <ranges>
+#include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
 
 namespace reshuffle {
+    enum class GridLayoutError { DIMENSION_OUT_OF_RANGE };
+
     template<std::size_t N>
     class GridLayout {
     public:
@@ -29,6 +35,10 @@ namespace reshuffle {
                 -> GridLayout;
         [[nodiscard]] auto get_multidimensional_blocks() const
                 -> const std::vector<MultidimensionalBlock<N>> &;
+        // The blocks of dimension dim whose owner (the coordinate of the processor in that dimension) is owner, in the
+        // order of get_blocks(). Empty if there are none. Fails with DIMENSION_OUT_OF_RANGE if dim >= N
+        [[nodiscard]] auto get_blocks_owned_by(std::size_t dim, int owner) const
+                -> std::expected<std::span<const Block>, GridLayoutError>;
 
         [[nodiscard]] auto operator==(const GridLayout &other) const -> bool;
 
@@ -37,20 +47,42 @@ namespace reshuffle {
                 -> Coordinates<N>;
 
 
-        // Here the order matters, as _multidimensional_blocks needs to be initialized before _blocks.
+        using BlocksPerOwner = std::map<int, std::vector<Block>>;
+
+        [[nodiscard]] static auto group_by_owner(const std::array<std::vector<Block>, N> &blocks)
+                -> std::array<BlocksPerOwner, N>;
+
+        // Here the order matters: _multidimensional_blocks needs to be initialized before _blocks, and _blocks before
+        // _blocks_per_owner.
         const std::vector<MultidimensionalBlock<N>> _multidimensional_blocks;
         const std::array<std::vector<Block>, N> _blocks;
+        // For each dimension, the blocks of each owner. Lets a rank find its own blocks without going through all of
+        // them (e.g. to compute only the overlays it sends or receives)
+        const std::array<BlocksPerOwner, N> _blocks_per_owner;
     };
 
     template<std::size_t N>
     GridLayout<N>::GridLayout(std::array<std::vector<Block>, N> blocks)
         : _multidimensional_blocks(internal::get_cartesian_product(blocks)),
-          _blocks(std::move(blocks)) {}
+          _blocks(std::move(blocks)), _blocks_per_owner(group_by_owner(_blocks)) {}
 
     template<std::size_t N>
     GridLayout<N>::GridLayout(const std::vector<MultidimensionalBlock<N>> &multidimensional_blocks)
         : _multidimensional_blocks(multidimensional_blocks),
-          _blocks(internal::to_unidimensional_blocks(multidimensional_blocks)) {}
+          _blocks(internal::to_unidimensional_blocks(multidimensional_blocks)),
+          _blocks_per_owner(group_by_owner(_blocks)) {}
+
+    template<std::size_t N>
+    auto GridLayout<N>::group_by_owner(const std::array<std::vector<Block>, N> &blocks)
+            -> std::array<BlocksPerOwner, N> {
+        auto blocks_per_owner = std::array<BlocksPerOwner, N>{};
+        for (std::size_t dim = 0; dim < N; ++dim) {
+            for (const auto &block: blocks[dim]) {
+                blocks_per_owner[dim][block.get_owner()].push_back(block);
+            }
+        }
+        return blocks_per_owner;
+    }
 
     template<std::size_t N>
     auto GridLayout<N>::get_blocks() const -> const std::array<std::vector<Block>, N> & {
@@ -93,6 +125,17 @@ namespace reshuffle {
     auto GridLayout<N>::get_multidimensional_blocks() const
             -> const std::vector<MultidimensionalBlock<N>> & {
         return _multidimensional_blocks;
+    }
+
+    template<std::size_t N>
+    auto GridLayout<N>::get_blocks_owned_by(const std::size_t dim, const int owner) const
+            -> std::expected<std::span<const Block>, GridLayoutError> {
+        if (dim >= N) { return std::unexpected{GridLayoutError::DIMENSION_OUT_OF_RANGE}; }
+
+        const auto &blocks_per_owner = _blocks_per_owner[dim];
+        const auto it = blocks_per_owner.find(owner);
+        if (it == blocks_per_owner.end()) { return std::span<const Block>{}; }
+        return std::span<const Block>{it->second};
     }
 
     template<std::size_t N>

@@ -8,6 +8,7 @@
 #include "autopas_particle.hpp"
 #include "context_creation.hpp"
 #include "fixed_size_data.hpp"
+#include "trivially_copyable_data.hpp"
 
 using namespace reshuffle::internal;
 using namespace reshuffle::mpi;
@@ -177,7 +178,7 @@ TEST(AsyncSend, CanBeUsedToSendValuesFromOneRankToAnother) {
 
     if (is_root(MPI_COMM_WORLD)) {
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
-        MPI_Wait(&request, MPI_STATUS_IGNORE);
+        request.wait();
     } else {
         MPI_Recv(values.data(), static_cast<int>(values.size()), MPI_INT, 0, 0, MPI_COMM_WORLD,
                  MPI_STATUS_IGNORE);
@@ -194,7 +195,7 @@ TEST(AsyncSend, CanBeUsedWithNonFundamentalDatatypes) {
 
     if (is_root(MPI_COMM_WORLD)) {
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
-        MPI_Wait(&request, MPI_STATUS_IGNORE);
+        request.wait();
     } else {
         MPI_Status status;
 
@@ -213,6 +214,117 @@ TEST(AsyncSend, CanBeUsedWithNonFundamentalDatatypes) {
 
     EXPECT_THAT(values, Eq(std::vector{AggregateData{"one", 1}, AggregateData{"two", 2},
                                        AggregateData{"three", 3}}));
+}
+
+// PaddedData takes 16 bytes, but only 9 once serialized: receiving exactly its bytes shows they were not serialized
+TEST(AsyncSend, SendsTheBytesOfBulkCopyableDataAsTheyAre) {
+    const auto expected = std::vector{PaddedData{'a', 1.5}, PaddedData{'b', 2.5}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto values = expected;
+        auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        request.wait();
+    } else {
+        MPI_Status status{};
+        MPI_Probe(0, MPI_ANY_TAG, MPI_COMM_WORLD, &status);
+        EXPECT_THAT(get_num_elements(status, MPI_BYTE),
+                    Eq(static_cast<int>(expected.size() * sizeof(PaddedData))));
+
+        auto values = std::vector<PaddedData>(expected.size());
+        MPI_Recv(values.data(), static_cast<int>(values.size() * sizeof(PaddedData)), MPI_BYTE, 0,
+                 status.MPI_TAG, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+        EXPECT_THAT(values, Eq(expected));
+    }
+}
+
+// Both ranks send each other a message before receiving. A message this large is not buffered by MPI (rendezvous
+// protocol), so if async_send waited for its send to complete, both ranks would wait forever
+TEST(AsyncSend, DoesNotWaitForTheSendOfSerializedValuesToComplete) {
+    constexpr auto num_values = 100'000;
+    const auto rank = get_rank_id(MPI_COMM_WORLD).value();
+    const auto other_rank = 1 - rank;
+
+    auto values = std::vector<AggregateData>{};
+    values.reserve(num_values);
+    for (int i = 0; i < num_values; ++i) {
+        values.push_back(AggregateData{"value", (rank * num_values) + i});
+    }
+
+    auto request = async_send(std::span{values}, other_rank, MPI_COMM_WORLD);
+    const auto [source, received_values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+    request.wait();
+
+    EXPECT_THAT(source, Eq(other_rank));
+    ASSERT_THAT(received_values.size(), Eq(num_values));
+    EXPECT_THAT(received_values.front(), Eq(AggregateData{"value", other_rank * num_values}));
+    EXPECT_THAT(received_values.back(),
+                Eq(AggregateData{"value", (other_rank * num_values) + num_values - 1}));
+}
+
+// The serialized values belong to the request, so the values can be destroyed right after the call
+TEST(AsyncSend, LetsTheSerializedValuesBeDestroyedBeforeTheSendCompletes) {
+    const auto expected = std::vector{AggregateData{"one", 1}, AggregateData{"two", 2}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto request = [&expected] {
+            auto values = expected;
+            return async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        }();
+        request.wait();
+    } else {
+        const auto [source, values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(expected));
+    }
+}
+
+TEST(SendRequest, IsCompleteAfterWaiting) {
+    auto values = std::vector{AggregateData{"one", 1}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        request.wait();
+        EXPECT_TRUE(request.is_complete());
+    } else {
+        const auto _ = block_receive<AggregateData>(MPI_COMM_WORLD);
+    }
+}
+
+TEST(SendRequest, IsCompleteIfItHoldsNoSend) {
+    auto request = SendRequest{};
+    EXPECT_TRUE(request.is_complete());
+    request.wait();
+}
+
+TEST(SendRequest, WaitsForTheSendWhenDestroyed) {
+    const auto expected = std::vector{AggregateData{"one", 1}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        {
+            auto values = expected;
+            const auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        }
+    } else {
+        const auto [source, values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(expected));
+    }
+}
+
+TEST(SendRequest, KeepsTheSendWhenMoved) {
+    const auto expected = std::vector{AggregateData{"one", 1}, AggregateData{"two", 2}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto values = expected;
+        auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        auto moved_request = std::move(request);
+        // The moved-from state is what this checks: it holds no send anymore
+        // cppcheck-suppress accessMoved
+        EXPECT_TRUE(request.is_complete());// NOLINT(bugprone-use-after-move)
+        moved_request.wait();
+        EXPECT_TRUE(moved_request.is_complete());
+    } else {
+        const auto [source, values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(expected));
+    }
 }
 
 TEST(BlockReceive, CanBeUsedToReceiveValuesFromOtherRank) {
@@ -239,6 +351,31 @@ TEST(BlockReceive, CanBeUsedWithNonFundamentalDatatypes) {
                                         AggregateData{"three", 3}};
         const auto bytes = reshuffle::internal::serialize(values);
         MPI_Send(bytes.data(), static_cast<int>(bytes.size()), MPI_BYTE, 0, 0, MPI_COMM_WORLD);
+    }
+}
+
+TEST(BlockReceive, ReceivesTheBytesOfBulkCopyableDataAsTheyAre) {
+    const auto expected = std::vector{PaddedData{'a', 1.5}, PaddedData{'b', 2.5}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        const auto [source, values] = block_receive<PaddedData>(MPI_COMM_WORLD);
+
+        EXPECT_THAT(source, Eq(1));
+        EXPECT_THAT(values, Eq(expected));
+    } else {
+        MPI_Send(expected.data(), static_cast<int>(expected.size() * sizeof(PaddedData)), MPI_BYTE,
+                 0, 0, MPI_COMM_WORLD);
+    }
+}
+
+TEST(BlockReceive, CanReceiveNoBulkCopyableData) {
+    if (is_root(MPI_COMM_WORLD)) {
+        const auto [source, values] = block_receive<PaddedData>(MPI_COMM_WORLD);
+
+        EXPECT_THAT(source, Eq(1));
+        EXPECT_TRUE(values.empty());
+    } else {
+        MPI_Send(nullptr, 0, MPI_BYTE, 0, 0, MPI_COMM_WORLD);
     }
 }
 
@@ -305,17 +442,39 @@ TEST(BlockScatter, WorksWithFixedSizedDatatypes) {
 }
 
 TEST(BlockScatter, WorksWithAutopasParticles) {
+    const auto particles = std::vector{MoleculeLJ{{0, 1, 2}, {3, 4, 5}, 6, 7},
+                                       MoleculeLJ{{8, 9, 10}, {11, 12, 13}, 14, 15},
+                                       MoleculeLJ{{16, 17, 18}, {19, 20, 21}, 22, 23}};
+
     if (is_root(MPI_COMM_WORLD)) {
-        auto values_to_scatter = std::vector<MoleculeLJ>(3);
+        auto values_to_scatter = particles;
         const auto values_per_rank = std::map<reshuffle::RankId, int>{{0, 1}, {1, 2}};
         const auto values =
                 block_scatter(std::span{values_to_scatter}, values_per_rank, 0, MPI_COMM_WORLD);
-        // EXPECT_THAT(values, Eq(std::vector{FixedSizeData{1}}));
+        EXPECT_THAT(values, Eq(std::vector{particles[0]}));
     } else {
         auto dummy = std::vector<MoleculeLJ>{};
         const auto values = block_scatter(std::span{dummy}, std::map<reshuffle::RankId, int>{}, 0,
                                           MPI_COMM_WORLD);
-        // EXPECT_THAT(values, Eq(std::vector{FixedSizeData{2}, FixedSizeData{3}}));
+        EXPECT_THAT(values, Eq(std::vector{particles[1], particles[2]}));
+    }
+}
+
+TEST(BlockScatter, WorksWithBulkCopyableData) {
+    const auto all_values =
+            std::vector{PaddedData{'a', 1.5}, PaddedData{'b', 2.5}, PaddedData{'c', 3.5}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto values_to_scatter = all_values;
+        const auto values_per_rank = std::map<reshuffle::RankId, int>{{0, 1}, {1, 2}};
+        const auto values =
+                block_scatter(std::span{values_to_scatter}, values_per_rank, 0, MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(std::vector{all_values[0]}));
+    } else {
+        auto dummy = std::vector<PaddedData>{};
+        const auto values = block_scatter(std::span{dummy}, std::map<reshuffle::RankId, int>{}, 0,
+                                          MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(std::vector{all_values[1], all_values[2]}));
     }
 }
 

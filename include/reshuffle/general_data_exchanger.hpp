@@ -5,11 +5,14 @@
 #include "context.hpp"
 #include "data_exchanger.hpp"
 #include "dimensions.hpp"
-#include "grid_overlay.hpp"
 #include "inter_communicator.hpp"
 #include "mdspan.hpp"
 #include "mpi_comm_utils.hpp"
 #include "rank_information.hpp"
+
+#include <map>
+#include <stdexcept>
+#include <vector>
 
 namespace reshuffle::internal {
     template<concepts::Exchangeable T, typename Extents>
@@ -31,8 +34,10 @@ namespace reshuffle::internal {
                 -> std::pair<std::vector<T>, Dimensions<Extents::rank()>>;
 
         std::mdspan<const T, Extents> _local_values;
-        const Context<Extents::rank()> _initial_context;
-        const Context<Extents::rank()> _final_context;
+        // References, not copies: copying a Context clones its distribution, with all the blocks of its grid layout.
+        // An exchanger only lives during the shuffle that creates it, while the contexts are alive
+        const Context<Extents::rank()> &_initial_context;
+        const Context<Extents::rank()> &_final_context;
     };
 
     template<concepts::Exchangeable T, typename Extents>
@@ -47,9 +52,6 @@ namespace reshuffle::internal {
     template<concepts::Exchangeable T, typename Extents>
     auto GeneralDataExchanger<T, Extents>::exchange() const
             -> std::pair<std::vector<T>, Dimensions<Extents::rank()>> {
-        const auto grid_overlay = GridOverlay{_initial_context.get_distribution().get_grid_layout(),
-                                              _final_context.get_distribution().get_grid_layout()};
-
         const auto inter_communicator =
                 InterCommunicator(_initial_context.get_comm(), _final_context.get_comm());
 
@@ -60,7 +62,9 @@ namespace reshuffle::internal {
                 _final_context.get_distribution().get_processor_grid()};
 
         const auto [blocks_to_send, blocks_to_receive] =
-                get_send_and_receive_blocks(grid_overlay, this_rank, IntervalType::LOCAL);
+                get_send_and_receive_blocks(_initial_context.get_distribution().get_grid_layout(),
+                                            _final_context.get_distribution().get_grid_layout(),
+                                            this_rank, IntervalType::LOCAL);
 
         return exchange_impl(blocks_to_send, blocks_to_receive, inter_communicator);
     }
@@ -79,65 +83,91 @@ namespace reshuffle::internal {
 
         const auto dimensions = get_dimensions(blocks_to_receive);
 
-        auto [send_buffer, intervals_to_send_per_rank] =
-                get_send_package(_local_values, blocks_to_send, final_processor_grid);
-
         const auto inter_comm_rank =
                 mpi::get_rank_id(inter_communicator.get_inter_communicator()).value();
         const auto rank_final_comm =
                 inter_communicator.get_final_comm_rank().value_or(INVALID_RANK_ID);
-        const auto send_to_myself_optional = find(intervals_to_send_per_rank, rank_final_comm);
-        intervals_to_send_per_rank.erase(rank_final_comm);
 
-        auto num_messages_to_receive = get_number_of_receive_messages(blocks_to_receive);
+        auto blocks_to_receive_per_source =
+                std::map<RankId, std::vector<MultidimensionalBlock<Extents::rank()>>>{};
+        for (const auto &block: blocks_to_receive) {
+            const auto source =
+                    initial_processor_grid.get_processor_id(get_owner_coordinates(block));
+            blocks_to_receive_per_source[source].push_back(block);
+        }
 
-        if (send_to_myself_optional.has_value()) { num_messages_to_receive -= 1; }
-
-        auto send_requests =
-                async_send(std::span{send_buffer}, intervals_to_send_per_rank, inter_communicator);
+        const auto blocks_from = [&blocks_to_receive_per_source,
+                                  &inter_communicator](const RankId source_inter_comm)
+                -> const std::vector<MultidimensionalBlock<Extents::rank()>> & {
+            static const auto no_blocks = std::vector<MultidimensionalBlock<Extents::rank()>>{};
+            const auto source = inter_communicator.get_initial_comm_rank(source_inter_comm);
+            if (not source.has_value()) { return no_blocks; }
+            const auto it = blocks_to_receive_per_source.find(source.value());
+            return it == blocks_to_receive_per_source.end() ? no_blocks : it->second;
+        };
 
         const auto num_new_local_values = get_num_elements(blocks_to_receive);
         auto new_local_values = std::vector<T>(num_new_local_values);
+        const auto new_local_values_view = std::mdspan(new_local_values.data(), dimensions);
 
-        if (send_to_myself_optional.has_value()) {
-            const auto send_to_myself = send_to_myself_optional.value();
-            auto blocks_from_source =
-                    blocks_to_receive | std::views::filter([inter_comm_rank, initial_processor_grid,
-                                                            &inter_communicator](auto block) {
-                        return initial_processor_grid.get_processor_id(
-                                       get_owner_coordinates(block)) ==
-                               inter_communicator.get_initial_comm_rank(inter_comm_rank);
-                    });
-
-            auto received_values_view =
-                    std::span{std::as_const(send_buffer).data() + send_to_myself.get_left_bound(),
-                              static_cast<size_t>(send_to_myself.get_length())};
-            process_received_blocks(received_values_view,
-                                    std::mdspan(new_local_values.data(), dimensions),
-                                    blocks_from_source);
+        // A buffer for each other rank that this rank sends values to, with room for all of them
+        auto destinies = std::vector<RankId>{};
+        destinies.reserve(blocks_to_send.size());
+        auto num_values_per_destiny = std::map<RankId, int>{};
+        for (const auto &block: blocks_to_send) {
+            const auto destiny =
+                    final_processor_grid.get_processor_id(get_owner_coordinates(block));
+            destinies.push_back(destiny);
+            if (destiny != rank_final_comm) {
+                num_values_per_destiny[destiny] += get_num_elements(block);
+            }
+        }
+        auto send_buffers = std::map<RankId, std::vector<T>>{};
+        for (const auto &[destiny, num_values]: num_values_per_destiny) {
+            send_buffers[destiny].reserve(num_values);
         }
 
+        // One pass over the local values, in the order of the blocks to send: the blocks for other ranks are
+        // appended to their buffers, and the blocks for this rank are copied straight to their new place. Both lists
+        // of blocks for this rank hold the overlays of the blocks it has in the initial grid with those it has in
+        // the final grid, in the same order: the i-th block to send to myself is the i-th block to receive from
+        // myself, in the local coordinates of each grid
+        const auto &blocks_to_receive_from_myself = blocks_from(inter_comm_rank);
+        std::size_t num_blocks_copied_to_myself = 0;
+        for (std::size_t i = 0; i < blocks_to_send.size(); ++i) {
+            if (destinies[i] != rank_final_comm) {
+                append_data(_local_values, blocks_to_send[i], send_buffers.at(destinies[i]));
+                continue;
+            }
+            if (num_blocks_copied_to_myself == blocks_to_receive_from_myself.size()) {
+                throw std::logic_error(
+                        "The blocks to send to and to receive from the same rank do not match");
+            }
+            copy_block(_local_values, blocks_to_send[i], new_local_values_view,
+                       blocks_to_receive_from_myself[num_blocks_copied_to_myself]);
+            ++num_blocks_copied_to_myself;
+        }
+        if (num_blocks_copied_to_myself != blocks_to_receive_from_myself.size()) {
+            throw std::logic_error(
+                    "The blocks to send to and to receive from the same rank do not match");
+        }
+
+        auto pending_sends = async_send(send_buffers, inter_communicator);
+
+        // Each source sends this rank one message, except this rank itself, whose blocks were copied above
+        auto num_messages_to_receive = static_cast<int>(blocks_to_receive_per_source.size());
+        if (not blocks_to_receive_from_myself.empty()) { num_messages_to_receive -= 1; }
 
         for (int i = 0; i < num_messages_to_receive; i++) {
             const auto [source, data] =
                     mpi::block_receive<T>(inter_communicator.get_inter_communicator());
 
-            auto blocks_from_source =
-                    blocks_to_receive | std::views::filter([source, initial_processor_grid,
-                                                            &inter_communicator](auto block) {
-                        return initial_processor_grid.get_processor_id(get_owner_coordinates(
-                                       block)) == inter_communicator.get_initial_comm_rank(source);
-                    });
-
-            auto received_values_view = std::span{data};
-            process_received_blocks(received_values_view,
-                                    std::mdspan(new_local_values.data(), dimensions),
-                                    blocks_from_source);
+            process_received_blocks(std::span{data}, new_local_values_view, blocks_from(source));
         }
 
-        MPI_Waitall(send_requests.size(), send_requests.data(), MPI_STATUSES_IGNORE);
+        pending_sends.wait();
 
-        return {new_local_values, dimensions};
+        return {std::move(new_local_values), dimensions};
     }
 }// namespace reshuffle::internal
 

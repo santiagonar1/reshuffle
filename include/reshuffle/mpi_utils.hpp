@@ -14,6 +14,8 @@
 
 #include <expected>
 #include <map>
+#include <numeric>
+#include <span>
 
 namespace reshuffle::mpi {
 
@@ -78,31 +80,67 @@ namespace reshuffle::mpi {
 
     [[nodiscard]] auto is_sub_comm(const MPI_Comm &comm, const MPI_Comm &possible_sub_comm) -> bool;
 
+    // A send that has been started with async_send. For values that are serialized, it owns the bytes that MPI reads
+    // from until the send completes. The send is complete once wait() returns; if it has not been waited for, the
+    // destructor waits for it, so that the bytes are never released while MPI may still read them. This means that
+    // destroying a SendRequest blocks until its message is received (or buffered by MPI).
+    //
+    // It can be moved, but not copied: a copy would refer to the same MPI request
+    class SendRequest {
+    public:
+        SendRequest() = default;
+        explicit SendRequest(MPI_Request request, std::vector<std::byte> buffer = {});
+        SendRequest(const SendRequest &) = delete;
+        auto operator=(const SendRequest &) -> SendRequest & = delete;
+        SendRequest(SendRequest &&other) noexcept;
+        // Waits for the send this object held before taking over the other one
+        auto operator=(SendRequest &&other) noexcept -> SendRequest &;
+        ~SendRequest();
+
+        // Blocks until the send completes. Does nothing if it has already completed
+        auto wait() -> void;
+        // Whether the send has completed, without blocking
+        [[nodiscard]] auto is_complete() -> bool;
+
+    private:
+        // MPI reads from this buffer until the send completes. Moving a std::vector keeps its elements where they are,
+        // so moving a SendRequest does not invalidate the pointer given to MPI
+        std::vector<std::byte> _buffer;
+        MPI_Request _request = MPI_REQUEST_NULL;
+    };
+
+    // As with MPI_Isend, the values must not be modified or destroyed until the send completes
     template<concepts::MPIType T>
     [[nodiscard]] auto async_send(std::span<T> values, const RankId destiny, const MPI_Comm &comm)
-            -> MPI_Request {
+            -> SendRequest {
         auto request = MPI_Request{};
-        MPI_Isend(values.data(), values.size(), mpi::to_mpi_datatype<std::remove_cv_t<T>>().value(),
-                  destiny, 0, comm, &request);
-        return request;
+        MPI_Isend(values.data(), static_cast<int>(values.size()),
+                  mpi::to_mpi_datatype<std::remove_cv_t<T>>().value(), destiny, 0, comm, &request);
+        return SendRequest{request};
     }
 
+    // The bytes of the values are sent as they are, from where they are: as for MPI types, the values must not be
+    // modified or destroyed until the send completes
+    template<concepts::BulkCopyable T>
+    [[nodiscard]] auto async_send(std::span<T> values, const RankId destiny, const MPI_Comm &comm)
+            -> SendRequest {
+        auto request = MPI_Request{};
+        MPI_Isend(values.data(), static_cast<int>(values.size_bytes()), MPI_BYTE, destiny, 0, comm,
+                  &request);
+        return SendRequest{request};
+    }
+
+    // The values are serialized into a buffer that the returned SendRequest owns: they can be modified or destroyed
+    // as soon as this function returns
     template<concepts::NeedsSerialization T>
         requires concepts::Serializable<T>
     [[nodiscard]] auto async_send(std::span<T> values, const RankId destiny, const MPI_Comm &comm)
-            -> MPI_Request {
-        auto request = MPI_Request{};
+            -> SendRequest {
         auto serialized_values = reshuffle::internal::serialize(values);
-        MPI_Isend(serialized_values.data(), serialized_values.size(), MPI_BYTE, destiny, 0, comm,
-                  &request);
-        // TODO: Make this a true async operation
-        // This is a hot fix. The issue here is that the serialized_values vector is local to this
-        // function. This means that its value might be dropped before the MPI_Isend is executed.
-        // Adding the MPI_Wait here forces the execution of the MPI_Isend, but makes the function
-        // sync. A proper implementation should return a wrapper that owns both the serialized values
-        // and the request, so that we guarantee this is not dropped.
-        MPI_Wait(&request, MPI_STATUS_IGNORE);
-        return request;
+        auto request = MPI_Request{};
+        MPI_Isend(serialized_values.data(), static_cast<int>(serialized_values.size()), MPI_BYTE,
+                  destiny, 0, comm, &request);
+        return SendRequest{request, std::move(serialized_values)};
     }
 
     template<concepts::MPIType T>
@@ -115,7 +153,19 @@ namespace reshuffle::mpi {
         MPI_Recv(values.data(), count, mpi::to_mpi_datatype<std::remove_cv_t<T>>().value(), source,
                  tag, comm, MPI_STATUS_IGNORE);
 
-        return {source, values};
+        return {source, std::move(values)};
+    }
+
+    // Receives the bytes straight into the values
+    template<concepts::BulkCopyable T>
+    [[nodiscard]] auto block_receive(const MPI_Comm &comm) -> std::pair<RankId, std::vector<T>> {
+        const auto [source, tag, num_bytes] =
+                internal::block_until_message_is_received(MPI_BYTE, comm);
+
+        auto values = std::vector<T>(static_cast<std::size_t>(num_bytes) / sizeof(T));
+        MPI_Recv(values.data(), num_bytes, MPI_BYTE, source, tag, comm, MPI_STATUS_IGNORE);
+
+        return {source, std::move(values)};
     }
 
     template<concepts::NeedsSerialization T>
@@ -127,34 +177,56 @@ namespace reshuffle::mpi {
         MPI_Recv(buffer.data(), count, MPI_BYTE, source, tag, comm, MPI_STATUS_IGNORE);
 
         auto values = reshuffle::internal::deserialize<T>(buffer);
-        return {source, values};
+        return {source, std::move(values)};
     }
+
+    namespace internal {
+        // Scatters the values, each of them sent as units_per_value elements of datatype
+        template<typename T>
+        [[nodiscard]] auto scatter_values_as(std::span<T> values,
+                                             const std::map<RankId, int> &values_per_rank,
+                                             const RankId root, const MPI_Comm &comm,
+                                             MPI_Datatype datatype, const int units_per_value)
+                -> std::vector<T> {
+            const auto num_ranks = get_num_ranks(comm).value();
+
+            auto num_units_per_rank = std::vector<int>(num_ranks);
+            for (int i = 0; i < num_ranks; ++i) {
+                num_units_per_rank[i] =
+                        reshuffle::internal::find(values_per_rank, i).value_or(0) * units_per_value;
+            }
+
+            auto num_units_to_receive{0};
+            MPI_Scatter(num_units_per_rank.data(), 1, MPI_INT, &num_units_to_receive, 1, MPI_INT,
+                        root, comm);
+
+            auto displacements = std::vector<int>(num_ranks + 1);
+            std::partial_sum(num_units_per_rank.begin(), num_units_per_rank.end(),
+                             displacements.begin() + 1);
+
+            auto received_values = std::vector<T>(num_units_to_receive / units_per_value);
+            MPI_Scatterv(values.data(), num_units_per_rank.data(), displacements.data(), datatype,
+                         received_values.data(), num_units_to_receive, datatype, root, comm);
+
+            return received_values;
+        }
+    }// namespace internal
 
     template<concepts::MPIType T>
     [[nodiscard]] auto block_scatter(std::span<T> values,
                                      const std::map<RankId, int> &values_per_rank,
                                      const RankId root, const MPI_Comm &comm) -> std::vector<T> {
-        const auto num_ranks = get_num_ranks(comm).value();
+        return internal::scatter_values_as(values, values_per_rank, root, comm,
+                                           to_mpi_datatype<T>().value(), 1);
+    }
 
-        auto num_values_per_rank = std::vector<int>(num_ranks);
-        for (int i = 0; i < num_ranks; ++i) {
-            num_values_per_rank[i] = reshuffle::internal::find(values_per_rank, i).value_or(0);
-        }
-
-        auto num_values_to_receive{0};
-        MPI_Scatter(num_values_per_rank.data(), 1, MPI_INT, &num_values_to_receive, 1, MPI_INT,
-                    root, comm);
-
-        auto displacements = std::vector<int>(num_ranks + 1);
-        std::partial_sum(num_values_per_rank.begin(), num_values_per_rank.end(),
-                         displacements.begin() + 1);
-
-        auto received_values = std::vector<T>(num_values_to_receive);
-        MPI_Scatterv(values.data(), num_values_per_rank.data(), displacements.data(),
-                     to_mpi_datatype<T>().value(), received_values.data(), num_values_to_receive,
-                     to_mpi_datatype<T>().value(), root, comm);
-
-        return received_values;
+    // The bytes of the values are scattered as they are, and received straight into the values
+    template<concepts::BulkCopyable T>
+    [[nodiscard]] auto block_scatter(std::span<T> values,
+                                     const std::map<RankId, int> &values_per_rank,
+                                     const RankId root, const MPI_Comm &comm) -> std::vector<T> {
+        return internal::scatter_values_as(values, values_per_rank, root, comm, MPI_BYTE,
+                                           static_cast<int>(sizeof(T)));
     }
 
     namespace internal {
@@ -183,9 +255,9 @@ namespace reshuffle::mpi {
 
             bytes_per_rank[root] = 0;
             const auto num_values_to_send_myself = num_values_per_rank[root];
-            const auto my_values = std::vector<T>{values.begin() + num_values_serialized,
-                                                  values.begin() + num_values_serialized +
-                                                          num_values_to_send_myself};
+            auto my_values = std::vector<T>{values.begin() + num_values_serialized,
+                                            values.begin() + num_values_serialized +
+                                                    num_values_to_send_myself};
             num_values_serialized += num_values_per_rank[root];
 
             for (RankId i = root + 1; i < num_ranks; ++i) {
@@ -196,13 +268,12 @@ namespace reshuffle::mpi {
                 num_values_serialized += num_values_per_rank[i];
             }
 
-            return {my_values, bytes_to_send, bytes_per_rank};
+            return {std::move(my_values), std::move(bytes_to_send), std::move(bytes_per_rank)};
         }
 
         template<concepts::FixedSizeSerializable T>
         [[nodiscard]] auto get_num_bytes() -> int {
-            const auto dummy_vector = std::vector<T>(1);
-            return static_cast<int>(reshuffle::internal::serialize(dummy_vector).size());
+            return static_cast<int>(reshuffle::internal::get_serialized_size<T>());
         }
 
         template<concepts::FixedSizeSerializable T>
@@ -211,7 +282,6 @@ namespace reshuffle::mpi {
                                                        const int num_ranks, const RankId root)
                 -> std::tuple<std::vector<T>, std::vector<std::byte>, std::map<RankId, int>> {
             auto bytes_per_rank = std::map<RankId, int>{};
-            const auto dummy_vector = std::vector<T>(1);
             const auto num_bytes_per_value = get_num_bytes<T>();
             auto num_values_per_rank = std::vector<int>(num_ranks);
 
@@ -242,10 +312,10 @@ namespace reshuffle::mpi {
                               bytes_to_send.end()});
 
             bytes_per_rank[root] = 0;
-            const auto my_values = std::vector<T>{values.begin() + range_values_in_root.first,
-                                                  values.begin() + range_values_in_root.second};
+            auto my_values = std::vector<T>{values.begin() + range_values_in_root.first,
+                                            values.begin() + range_values_in_root.second};
 
-            return {my_values, bytes_to_send, bytes_per_rank};
+            return {std::move(my_values), std::move(bytes_to_send), std::move(bytes_per_rank)};
         }
     }// namespace internal
 
@@ -264,7 +334,7 @@ namespace reshuffle::mpi {
 
             const auto _ = block_scatter(std::span{bytes_to_send}, bytes_per_rank, root, comm);
 
-            return my_values;
+            return std::move(my_values);
         }
 
         auto dummy_bytes = std::vector<std::byte>{};
