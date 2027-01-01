@@ -10,6 +10,10 @@
 #include "mpi_comm_utils.hpp"
 #include "rank_information.hpp"
 
+#include <map>
+#include <stdexcept>
+#include <vector>
+
 namespace reshuffle::internal {
     template<concepts::Exchangeable T, typename Extents>
     class GeneralDataExchanger final : public DataExchanger<T, Extents::rank()> {
@@ -79,22 +83,10 @@ namespace reshuffle::internal {
 
         const auto dimensions = get_dimensions(blocks_to_receive);
 
-        auto [send_buffer, intervals_to_send_per_rank] =
-                get_send_package(_local_values, blocks_to_send, final_processor_grid);
-
         const auto inter_comm_rank =
                 mpi::get_rank_id(inter_communicator.get_inter_communicator()).value();
         const auto rank_final_comm =
                 inter_communicator.get_final_comm_rank().value_or(INVALID_RANK_ID);
-        const auto send_to_myself_optional = find(intervals_to_send_per_rank, rank_final_comm);
-        intervals_to_send_per_rank.erase(rank_final_comm);
-
-        auto num_messages_to_receive = get_number_of_receive_messages(blocks_to_receive);
-
-        if (send_to_myself_optional.has_value()) { num_messages_to_receive -= 1; }
-
-        auto pending_sends =
-                async_send(std::span{send_buffer}, intervals_to_send_per_rank, inter_communicator);
 
         auto blocks_to_receive_per_source =
                 std::map<RankId, std::vector<MultidimensionalBlock<Extents::rank()>>>{};
@@ -116,26 +108,61 @@ namespace reshuffle::internal {
 
         const auto num_new_local_values = get_num_elements(blocks_to_receive);
         auto new_local_values = std::vector<T>(num_new_local_values);
+        const auto new_local_values_view = std::mdspan(new_local_values.data(), dimensions);
 
-        if (send_to_myself_optional.has_value()) {
-            const auto send_to_myself = send_to_myself_optional.value();
-            auto received_values_view =
-                    std::span{std::as_const(send_buffer).data() + send_to_myself.get_left_bound(),
-                              static_cast<size_t>(send_to_myself.get_length())};
-            process_received_blocks(received_values_view,
-                                    std::mdspan(new_local_values.data(), dimensions),
-                                    blocks_from(inter_comm_rank));
+        // A buffer for each other rank that this rank sends values to, with room for all of them
+        auto destinies = std::vector<RankId>{};
+        destinies.reserve(blocks_to_send.size());
+        auto num_values_per_destiny = std::map<RankId, int>{};
+        for (const auto &block: blocks_to_send) {
+            const auto destiny =
+                    final_processor_grid.get_processor_id(get_owner_coordinates(block));
+            destinies.push_back(destiny);
+            if (destiny != rank_final_comm) {
+                num_values_per_destiny[destiny] += get_num_elements(block);
+            }
+        }
+        auto send_buffers = std::map<RankId, std::vector<T>>{};
+        for (const auto &[destiny, num_values]: num_values_per_destiny) {
+            send_buffers[destiny].reserve(num_values);
         }
 
+        // One pass over the local values, in the order of the blocks to send: the blocks for other ranks are
+        // appended to their buffers, and the blocks for this rank are copied straight to their new place. Both lists
+        // of blocks for this rank hold the overlays of the blocks it has in the initial grid with those it has in
+        // the final grid, in the same order: the i-th block to send to myself is the i-th block to receive from
+        // myself, in the local coordinates of each grid
+        const auto &blocks_to_receive_from_myself = blocks_from(inter_comm_rank);
+        std::size_t num_blocks_copied_to_myself = 0;
+        for (std::size_t i = 0; i < blocks_to_send.size(); ++i) {
+            if (destinies[i] != rank_final_comm) {
+                send_buffers.at(destinies[i])
+                        .append_range(extract_data(_local_values, blocks_to_send[i]));
+                continue;
+            }
+            if (num_blocks_copied_to_myself == blocks_to_receive_from_myself.size()) {
+                throw std::logic_error(
+                        "The blocks to send to and to receive from the same rank do not match");
+            }
+            copy_block(_local_values, blocks_to_send[i], new_local_values_view,
+                       blocks_to_receive_from_myself[num_blocks_copied_to_myself]);
+            ++num_blocks_copied_to_myself;
+        }
+        if (num_blocks_copied_to_myself != blocks_to_receive_from_myself.size()) {
+            throw std::logic_error(
+                    "The blocks to send to and to receive from the same rank do not match");
+        }
+
+        auto pending_sends = async_send(send_buffers, inter_communicator);
+
+        auto num_messages_to_receive = get_number_of_receive_messages(blocks_to_receive);
+        if (not blocks_to_receive_from_myself.empty()) { num_messages_to_receive -= 1; }
 
         for (int i = 0; i < num_messages_to_receive; i++) {
             const auto [source, data] =
                     mpi::block_receive<T>(inter_communicator.get_inter_communicator());
 
-            auto received_values_view = std::span{data};
-            process_received_blocks(received_values_view,
-                                    std::mdspan(new_local_values.data(), dimensions),
-                                    blocks_from(source));
+            process_received_blocks(std::span{data}, new_local_values_view, blocks_from(source));
         }
 
         pending_sends.wait();

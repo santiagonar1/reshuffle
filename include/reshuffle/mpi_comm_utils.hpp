@@ -38,24 +38,21 @@ namespace reshuffle::internal {
         }
     };
 
+    // Starts sending to each rank its values. The rank is relative to the final communicator
     template<typename T>
         requires concepts::FundamentalType<T> || concepts::Serializable<T>
-    [[nodiscard]] auto async_send(std::span<T> values,
-                                  const std::map<RankId, Interval> &data_mapping,
+    [[nodiscard]] auto async_send(const std::map<RankId, std::vector<T>> &values_per_rank,
                                   const InterCommunicator &inter_communicator) -> PendingSends {
         auto pending_sends = PendingSends{};
-        pending_sends.requests.reserve(data_mapping.size());
+        pending_sends.requests.reserve(values_per_rank.size());
         const auto comm = inter_communicator.get_inter_communicator();
 
-        for (const auto &[rank, interval]: data_mapping) {
-            const auto num_values = static_cast<std::size_t>(interval.get_length());
-            // The rank here is relative to the final communicator
+        for (const auto &[rank, values]: values_per_rank) {
             const auto destiny = inter_communicator.get_inter_comm_rank(
                     rank, InterCommunicator::SelectCommunicator::FINAL_COMM);
-            auto values_to_send = values.subspan(interval.get_left_bound(), num_values);
+            const auto values_to_send = std::span{values};
 
-            if constexpr (concepts::MPIType<std::remove_cv_t<T>> or
-                          concepts::BulkCopyable<std::remove_cv_t<T>>) {
+            if constexpr (concepts::MPIType<T> or concepts::BulkCopyable<T>) {
                 pending_sends.requests.emplace_back(mpi::async_send(values_to_send, destiny, comm));
             } else {
                 // Moving the vector into serialized_values keeps its buffer where it is, so the pointer given to

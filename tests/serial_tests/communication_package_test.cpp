@@ -55,3 +55,27 @@ TEST(GetSendPackage, WorksIn2D) {
     EXPECT_THAT(send_buffer, Eq(expected_send_buffer));
     EXPECT_THAT(destinies, Eq(expected_destinies));
 }
+
+TEST(GetSendPackage, HoldsOnlyTheValuesThatAreSent) {
+    const auto data = std::vector{0, 1, 2, 3, 4, 5};
+    // The values 2 and 3 are not sent (e.g. they stay on this rank)
+    const auto send_blocks = std::vector{MultidimensionalBlock<1>{Block{{0, 2}, 1}},
+                                         MultidimensionalBlock<1>{Block{{4, 6}, 0}}};
+    const auto processor_grid = ProcessorGrid{2};
+
+    const auto [send_buffer, destinies] =
+            get_send_package(std::mdspan{data.data(), 6}, send_blocks, processor_grid);
+
+    EXPECT_THAT(send_buffer, Eq(std::vector{4, 5, 0, 1}));
+    EXPECT_THAT(destinies, Eq(std::map<RankId, Interval>{{0, {0, 2}}, {1, {2, 4}}}));
+}
+
+TEST(GetSendPackage, IsEmptyWithoutSendBlocks) {
+    const auto data = std::vector{0, 1, 2};
+
+    const auto [send_buffer, destinies] = get_send_package(
+            std::mdspan{data.data(), 3}, std::vector<MultidimensionalBlock<1>>{}, ProcessorGrid{2});
+
+    EXPECT_TRUE(send_buffer.empty());
+    EXPECT_TRUE(destinies.empty());
+}

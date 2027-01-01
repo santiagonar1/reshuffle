@@ -2,6 +2,7 @@
 #define MULTIDIMENSIONAL_DATA_HPP
 
 #include <algorithm>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -134,6 +135,54 @@ namespace reshuffle::internal {
             for (const auto j: local_block[1].get_interval()) {
                 std::copy_n(next_row, depth.get_length(), &destiny[i, j, depth.get_left_bound()]);
                 next_row += depth.get_length();
+            }
+        }
+    }
+
+    // Copies the values of origin_block in origin into destiny_block in destiny, without going through a buffer. Both
+    // blocks must have the same dimensions
+    template<typename T, typename Extents>
+    auto copy_block(std::mdspan<const T, Extents> origin,
+                    const MultidimensionalBlock<Extents::rank()> &origin_block,
+                    std::mdspan<T, Extents> destiny,
+                    const MultidimensionalBlock<Extents::rank()> &destiny_block) -> void
+        requires(Extents::rank() >= 1 and Extents::rank() <= 3)
+    {
+        PROFILE_SCOPE_NAMED("copy_block");
+        constexpr auto N = Extents::rank();
+
+        if (get_dimensions(origin_block) != get_dimensions(destiny_block)) {
+            throw std::invalid_argument("[copy_block] The blocks must have the same dimensions");
+        }
+
+        // The last dimension is contiguous in memory (layout_right): copy whole rows
+        const auto row_length = origin_block[N - 1].get_interval().get_length();
+        if (row_length == 0) { return; }
+        check_bounds(origin, origin_block);
+
+        const auto origin_row_start = origin_block[N - 1].get_interval().get_left_bound();
+        const auto destiny_row_start = destiny_block[N - 1].get_interval().get_left_bound();
+
+        if constexpr (N == 1) {
+            std::copy_n(origin.data_handle() + origin_row_start, row_length,
+                        destiny.data_handle() + destiny_row_start);
+        } else if constexpr (N == 2) {
+            auto destiny_i = destiny_block[0].get_interval().get_left_bound();
+            for (const auto i: origin_block[0].get_interval()) {
+                std::copy_n(&origin[i, origin_row_start], row_length,
+                            &destiny[destiny_i, destiny_row_start]);
+                ++destiny_i;
+            }
+        } else {
+            auto destiny_i = destiny_block[0].get_interval().get_left_bound();
+            for (const auto i: origin_block[0].get_interval()) {
+                auto destiny_j = destiny_block[1].get_interval().get_left_bound();
+                for (const auto j: origin_block[1].get_interval()) {
+                    std::copy_n(&origin[i, j, origin_row_start], row_length,
+                                &destiny[destiny_i, destiny_j, destiny_row_start]);
+                    ++destiny_j;
+                }
+                ++destiny_i;
             }
         }
     }
