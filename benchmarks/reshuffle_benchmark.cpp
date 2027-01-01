@@ -1,5 +1,9 @@
+#include <algorithm>
+#include <array>
 #include <benchmark/benchmark.h>
 #include <chrono>
+#include <cmath>
+#include <functional>
 #include <mpi.h>
 
 #include <reshuffle/block_cyclic.hpp>
@@ -286,6 +290,102 @@ void shuffle_reduction(benchmark::State &state) {
     }
 }
 
+// The dimensions of the values that rank has in distribution (zero if it has none)
+template<std::size_t N>
+auto get_local_dimensions(const DataDistribution<N> &distribution, const RankId rank)
+        -> std::array<std::size_t, N> {
+    const auto local_grid =
+            distribution.get_grid_layout().get_local_grid(rank, distribution.get_processor_grid());
+    auto dimensions = std::array<std::size_t, N>{};
+    for (std::size_t dim = 0; dim < N; ++dim) {
+        for (const auto &block: local_grid.get_blocks()[dim]) {
+            dimensions[dim] += static_cast<std::size_t>(block.get_interval().get_length());
+        }
+    }
+    return dimensions;
+}
+
+// A processor grid for num_ranks ranks that is as square as possible
+auto get_2D_processor_grid(const int num_ranks) -> ProcessorGrid<2> {
+    auto num_rows = static_cast<int>(std::sqrt(num_ranks));
+    while (num_ranks % num_rows != 0) { --num_rows; }
+    return ProcessorGrid{num_rows, num_ranks / num_rows};
+}
+
+// Times shuffling, from initial_distribution to final_distribution, the values of a square matrix of doubles whose
+// side is the benchmark's argument
+template<std::size_t N>
+void run_shuffle_benchmark(benchmark::State &state, const DataDistribution<N> &initial_distribution,
+                           const DataDistribution<N> &final_distribution) {
+    const auto rank = mpi::get_rank_id(MPI_COMM_WORLD).value();
+    const auto local_dimensions = get_local_dimensions(initial_distribution, rank);
+    const auto num_local_values =
+            std::ranges::fold_left(local_dimensions, std::size_t{1}, std::multiplies{});
+    const auto local_values = std::vector<SendType>(num_local_values);
+
+    const auto initial_context = Context{initial_distribution, MPI_COMM_WORLD};
+    const auto final_context = Context{final_distribution, MPI_COMM_WORLD};
+
+    while (state.KeepRunning()) {
+        const auto start = std::chrono::high_resolution_clock::now();
+        const auto _ = shuffle(std::mdspan{local_values.data(), local_dimensions}, initial_context,
+                               final_context);
+        const auto end = std::chrono::high_resolution_clock::now();
+
+        const auto elapsed_seconds =
+                std::chrono::duration_cast<std::chrono::duration<double>>(end - start).count();
+        double max_elapsed_seconds{};
+        MPI_Allreduce(&elapsed_seconds, &max_elapsed_seconds, 1, MPI_DOUBLE, MPI_MAX,
+                      MPI_COMM_WORLD);
+        state.SetIterationTime(max_elapsed_seconds);
+    }
+}
+
+constexpr auto BLOCK_SIDE_2D = 10;
+
+// From a block-wise to a block-cyclic distribution, over the same ranks: many small blocks
+void shuffle_2D_from_N_to_N(benchmark::State &state) {
+    const auto side = static_cast<int>(state.range(0));
+    const auto processor_grid = get_2D_processor_grid(mpi::get_num_ranks(MPI_COMM_WORLD).value());
+    run_shuffle_benchmark(
+            state, BlockWise{{side, side}, processor_grid},
+            BlockCyclic{{side, side}, {BLOCK_SIDE_2D, BLOCK_SIDE_2D}, processor_grid});
+}
+
+// Gather: from all the ranks to one
+void shuffle_2D_from_N_to_one(benchmark::State &state) {
+    const auto side = static_cast<int>(state.range(0));
+    const auto processor_grid = get_2D_processor_grid(mpi::get_num_ranks(MPI_COMM_WORLD).value());
+    run_shuffle_benchmark(state, BlockWise{{side, side}, processor_grid},
+                          BlockWise{{side, side}, ProcessorGrid{1, 1}});
+}
+
+// Scatter: from one rank to a block-wise distribution over all of them (done by the ScatterExchanger)
+void shuffle_2D_from_one_to_N(benchmark::State &state) {
+    const auto side = static_cast<int>(state.range(0));
+    const auto processor_grid = get_2D_processor_grid(mpi::get_num_ranks(MPI_COMM_WORLD).value());
+    run_shuffle_benchmark(state, BlockWise{{side, side}, ProcessorGrid{1, 1}},
+                          BlockWise{{side, side}, processor_grid});
+}
+
+// From one rank to a block-cyclic distribution over all of them (done by the GeneralDataExchanger)
+void shuffle_2D_from_one_to_N_block_cyclic(benchmark::State &state) {
+    const auto side = static_cast<int>(state.range(0));
+    const auto processor_grid = get_2D_processor_grid(mpi::get_num_ranks(MPI_COMM_WORLD).value());
+    run_shuffle_benchmark(
+            state, BlockWise{{side, side}, ProcessorGrid{1, 1}},
+            BlockCyclic{{side, side}, {BLOCK_SIDE_2D, BLOCK_SIDE_2D}, processor_grid});
+}
+
+// From strips of rows to strips of columns, as in a distributed transpose (e.g. in FFTs): every rank sends a
+// strided sub-matrix to every other rank
+void shuffle_2D_rows_to_columns(benchmark::State &state) {
+    const auto side = static_cast<int>(state.range(0));
+    const auto num_ranks = mpi::get_num_ranks(MPI_COMM_WORLD).value();
+    run_shuffle_benchmark(state, BlockWise{{side, side}, ProcessorGrid{num_ranks, 1}},
+                          BlockWise{{side, side}, ProcessorGrid{1, num_ranks}});
+}
+
 constexpr auto START = 1'000;
 constexpr auto LIMIT = 502'000;
 constexpr auto STEP = 50'000;
@@ -327,6 +427,19 @@ BENCHMARK(shuffle_serialization_from_N_to_N<TriviallyCopyableType>)
         ->Name("shuffle_serialization_from_N_to_N_trivially_copyable")
         ->UseManualTime()
         ->DenseRange(START, LIMIT, STEP);
+
+// The benchmark argument is the side of the square matrix: from 10 000 to 1 210 000 values
+constexpr auto START_2D = 100;
+constexpr auto LIMIT_2D = 1'100;
+constexpr auto STEP_2D = 250;
+
+BENCHMARK(shuffle_2D_from_N_to_N)->UseManualTime()->DenseRange(START_2D, LIMIT_2D, STEP_2D);
+BENCHMARK(shuffle_2D_from_N_to_one)->UseManualTime()->DenseRange(START_2D, LIMIT_2D, STEP_2D);
+BENCHMARK(shuffle_2D_from_one_to_N)->UseManualTime()->DenseRange(START_2D, LIMIT_2D, STEP_2D);
+BENCHMARK(shuffle_2D_from_one_to_N_block_cyclic)
+        ->UseManualTime()
+        ->DenseRange(START_2D, LIMIT_2D, STEP_2D);
+BENCHMARK(shuffle_2D_rows_to_columns)->UseManualTime()->DenseRange(START_2D, LIMIT_2D, STEP_2D);
 
 // The main is rewritten to allow for MPI initializing and for selecting a
 // reporter according to the process rank

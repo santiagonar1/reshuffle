@@ -44,9 +44,7 @@ namespace reshuffle::internal {
         auto data_assignments = std::map<RankId, Interval>{};
         for (const auto &[destiny, blocks]: blocks_per_destiny) {
             const auto start = static_cast<int>(send_buffer.size());
-            for (const auto *block: blocks) {
-                send_buffer.append_range(extract_data(local_data, *block));
-            }
+            for (const auto *block: blocks) { append_data(local_data, *block, send_buffer); }
             data_assignments.emplace(destiny,
                                      Interval{start, static_cast<int>(send_buffer.size())});
         }

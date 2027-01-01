@@ -3,6 +3,9 @@
 
 #include <reshuffle/multidimensional_data.hpp>
 
+#include <numeric>
+#include <utility>
+
 using namespace reshuffle::internal;
 using namespace reshuffle;
 
@@ -80,6 +83,84 @@ TEST(ExtractData, ThrowsIfBlockIsOutOfBoundsIn2D) {
                  std::out_of_range);
     EXPECT_THROW(auto _ = extract_data(multidimensional_data, out_of_bounds_block_columns),
                  std::out_of_range);
+}
+
+TEST(AppendData, AppendsTheDataOfABlockIn1D) {
+    constexpr auto dummy_owner = -1;
+    const auto data = std::vector{0, 1, 2, 3, 4, 5};
+    auto destination = std::vector{-1};
+
+    append_data(std::mdspan{data.data(), 6}, MultidimensionalBlock<1>{Block{{2, 5}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{-1, 2, 3, 4}));
+}
+
+TEST(AppendData, AppendsTheDataOfABlockRowByRowIn2D) {
+    constexpr auto dummy_owner = -1;
+    // 0 1 2
+    // 3 4 5
+    // 6 7 8
+    const auto data = std::vector{0, 1, 2, 3, 4, 5, 6, 7, 8};
+    auto destination = std::vector{-1};
+
+    append_data(std::mdspan{data.data(), 3, 3},
+                MultidimensionalBlock<2>{Block{{1, 3}, dummy_owner}, Block{{0, 2}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{-1, 3, 4, 6, 7}));
+}
+
+TEST(AppendData, AppendsTheDataOfABlockRowByRowIn3D) {
+    constexpr auto dummy_owner = -1;
+    // A 2x2x3 array with the values 0 to 11
+    auto data = std::vector<int>(12);
+    std::ranges::iota(data, 0);
+    auto destination = std::vector<int>{};
+
+    append_data(std::mdspan{std::as_const(data).data(), 2, 2, 3},
+                MultidimensionalBlock<3>{Block{{0, 2}, dummy_owner}, Block{{1, 2}, dummy_owner},
+                                         Block{{1, 3}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{4, 5, 10, 11}));
+}
+
+TEST(AppendData, AppendsNothingForAnEmptyBlock) {
+    constexpr auto dummy_owner = -1;
+    const auto data = std::vector{0, 1, 2, 3};
+    auto destination = std::vector{-1};
+
+    append_data(std::mdspan{data.data(), 2, 2},
+                MultidimensionalBlock<2>{Block{{0, 2}, dummy_owner}, Block{{1, 1}, dummy_owner}},
+                destination);
+
+    EXPECT_THAT(destination, Eq(std::vector{-1}));
+}
+
+TEST(AppendData, ThrowsIfTheBlockIsOutOfBounds) {
+    constexpr auto dummy_owner = -1;
+    const auto data = std::vector{0, 1, 2, 3};
+    auto destination = std::vector<int>{};
+
+    EXPECT_THROW(append_data(std::mdspan{data.data(), 2, 2},
+                             MultidimensionalBlock<2>{Block{{1, 3}, dummy_owner},
+                                                      Block{{0, 2}, dummy_owner}},
+                             destination),
+                 std::out_of_range);
+}
+
+TEST(ExtractData, ReturnsTheDataContainedInMultidimensionalBlockRangeIn3D) {
+    constexpr auto dummy_owner = -1;
+    auto data = std::vector<int>(12);
+    std::ranges::iota(data, 0);
+
+    const auto values = extract_data(std::mdspan{std::as_const(data).data(), 2, 2, 3},
+                                     MultidimensionalBlock<3>{Block{{1, 2}, dummy_owner},
+                                                              Block{{0, 2}, dummy_owner},
+                                                              Block{{0, 2}, dummy_owner}});
+
+    EXPECT_THAT(values, Eq(std::vector{6, 7, 9, 10}));
 }
 
 TEST(CopyData, CopiesDataToMultidimensionalBlockRangeIn1D) {

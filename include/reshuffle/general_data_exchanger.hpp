@@ -136,8 +136,7 @@ namespace reshuffle::internal {
         std::size_t num_blocks_copied_to_myself = 0;
         for (std::size_t i = 0; i < blocks_to_send.size(); ++i) {
             if (destinies[i] != rank_final_comm) {
-                send_buffers.at(destinies[i])
-                        .append_range(extract_data(_local_values, blocks_to_send[i]));
+                append_data(_local_values, blocks_to_send[i], send_buffers.at(destinies[i]));
                 continue;
             }
             if (num_blocks_copied_to_myself == blocks_to_receive_from_myself.size()) {

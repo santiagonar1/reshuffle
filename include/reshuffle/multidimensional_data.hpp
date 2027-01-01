@@ -32,6 +32,39 @@ namespace reshuffle::internal {
         }
     }
 
+    // Appends the values of the block to the end of destination, row by row, without going through a buffer.
+    // Reserving room in destination beforehand avoids reallocations
+    template<typename T, typename Extents>
+    auto append_data(std::mdspan<const T, Extents> data,
+                     const MultidimensionalBlock<Extents::rank()> &block,
+                     std::vector<T> &destination) -> void
+        requires(Extents::rank() >= 1 and Extents::rank() <= 3)
+    {
+        PROFILE_SCOPE_NAMED("append_data");
+        constexpr auto N = Extents::rank();
+        check_bounds(data, block);
+
+        // The last dimension is contiguous in memory (layout_right): copy whole rows
+        const auto &row = block[N - 1].get_interval();
+        const auto append_row = [&destination, &row](const T *row_start) {
+            destination.insert(destination.end(), row_start, row_start + row.get_length());
+        };
+
+        if constexpr (N == 1) {
+            append_row(data.data_handle() + row.get_left_bound());
+        } else if constexpr (N == 2) {
+            for (const auto i: block[0].get_interval()) {
+                append_row(&data[i, row.get_left_bound()]);
+            }
+        } else {
+            for (const auto i: block[0].get_interval()) {
+                for (const auto j: block[1].get_interval()) {
+                    append_row(&data[i, j, row.get_left_bound()]);
+                }
+            }
+        }
+    }
+
     template<typename T, typename Extents>
     [[nodiscard]] auto extract_data(std::mdspan<const T, Extents> data,
                                     const MultidimensionalBlock<Extents::rank()> &block)
@@ -55,16 +88,10 @@ namespace reshuffle::internal {
         requires(Extents::rank() == 2)
     {
         PROFILE_SCOPE_NAMED("extract_data");
-        check_bounds(data, block);
 
-        // The last dimension is contiguous in memory (layout_right): copy whole rows
-        const auto &columns = block[1].get_interval();
         auto values = std::vector<T>{};
         values.reserve(get_num_elements(block));
-        for (const auto i: block[0].get_interval()) {
-            const auto *row = &data[i, columns.get_left_bound()];
-            values.insert(values.end(), row, row + columns.get_length());
-        }
+        append_data(data, block, values);
 
         return values;
     }
@@ -76,18 +103,10 @@ namespace reshuffle::internal {
         requires(Extents::rank() == 3)
     {
         PROFILE_SCOPE_NAMED("extract_data");
-        check_bounds(data, block);
 
-        // The last dimension is contiguous in memory (layout_right): copy whole rows
-        const auto &depth = block[2].get_interval();
         auto values = std::vector<T>{};
         values.reserve(get_num_elements(block));
-        for (const auto i: block[0].get_interval()) {
-            for (const auto j: block[1].get_interval()) {
-                const auto *row = &data[i, j, depth.get_left_bound()];
-                values.insert(values.end(), row, row + depth.get_length());
-            }
-        }
+        append_data(data, block, values);
 
         return values;
     }
