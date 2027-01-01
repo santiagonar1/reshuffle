@@ -3,7 +3,6 @@
 
 #include <mpi.h>
 #include <ranges>
-#include <set>
 
 #include "communication_package.hpp"
 #include "concepts.hpp"
@@ -13,18 +12,6 @@
 #include "profiler.hpp"
 
 namespace reshuffle::internal {
-
-    template<std::size_t N>
-    [[nodiscard]] auto
-    get_number_of_receive_messages(const std::vector<MultidimensionalBlock<N>> &blocks_to_receive)
-            -> int {
-        PROFILE_SCOPE_NAMED("get_number_of_receive_messages");
-
-        auto sources = std::set<Coordinates<N>>{};
-        for (const auto &block: blocks_to_receive) { sources.insert(get_owner_coordinates(block)); }
-
-        return sources.size();
-    }
 
     // Sends that have been started but not completed. Keep this object alive until wait() returns (its destructor
     // waits too, see mpi::SendRequest)

@@ -154,7 +154,8 @@ namespace reshuffle::internal {
 
         auto pending_sends = async_send(send_buffers, inter_communicator);
 
-        auto num_messages_to_receive = get_number_of_receive_messages(blocks_to_receive);
+        // Each source sends this rank one message, except this rank itself, whose blocks were copied above
+        auto num_messages_to_receive = static_cast<int>(blocks_to_receive_per_source.size());
         if (not blocks_to_receive_from_myself.empty()) { num_messages_to_receive -= 1; }
 
         for (int i = 0; i < num_messages_to_receive; i++) {
