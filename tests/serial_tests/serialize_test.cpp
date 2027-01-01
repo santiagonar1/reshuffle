@@ -84,6 +84,27 @@ TEST(Deserialize, WorksWithSpans) {
     EXPECT_THAT(non_aggregates, Eq(deserialized_non_aggregates));
 }
 
+// Fixed-size values are read into a vector allocated once with room for exactly all of them (appending them one by one
+// would leave extra capacity)
+TEST(Deserialize, AllocatesExactlyTheValuesForFixedSizeData) {
+    auto values = std::vector<FixedSizeData>{};
+    for (int i = 0; i < 100; ++i) { values.push_back(FixedSizeData{i}); }
+    const auto bytes = serialize(values);
+
+    const auto deserialized_values = deserialize<FixedSizeData>(bytes);
+
+    EXPECT_THAT(deserialized_values, Eq(values));
+    EXPECT_THAT(deserialized_values.capacity(), Eq(values.size()));
+}
+
+TEST(Deserialize, FailsIfTheBytesAreNotAWholeNumberOfFixedSizeValues) {
+    const auto values = std::vector{FixedSizeData{1}, FixedSizeData{2}, FixedSizeData{3}};
+    auto bytes = serialize(values);
+    bytes.pop_back();
+
+    EXPECT_THROW(const auto _ = deserialize<FixedSizeData>(bytes), std::invalid_argument);
+}
+
 TEST(GetSerializedSize, ReturnsTheNumberOfBytesOfOneSerializedValue) {
     EXPECT_THAT(get_serialized_size<FixedSizeData>(), Eq(sizeof(int)));
 }

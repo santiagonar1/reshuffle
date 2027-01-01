@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <span>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -94,20 +96,30 @@ namespace reshuffle::internal {
     [[nodiscard]] auto deserialize(std::span<const std::byte> bytes) -> std::vector<T> {
         PROFILE_SCOPE_NAMED("deserialize");
 
-        auto values = std::vector<T>();
-        // If every value takes the same number of bytes, we know how many values there are
-        if constexpr (concepts::FixedSizeSerializable<T>) {
-            values.reserve(bytes.size() / get_serialized_size<T>());
-        }
-
         auto in = zpp::bits::in(bytes);
-        while (in.position() < bytes.size()) {
-            T p;
-            in(p).or_throw();
-            values.push_back(std::move(p));
-        }
 
-        return values;
+        // If every value takes the same number of bytes, we know how many values there are: they are read straight
+        // into their place, without constructing, moving and appending each one
+        if constexpr (concepts::FixedSizeSerializable<T>) {
+            const auto serialized_size = get_serialized_size<T>();
+            // A size of 0 would make the number of values undefined (a type marked as fixed size by mistake)
+            if (serialized_size == 0 or bytes.size() % serialized_size != 0) {
+                throw std::invalid_argument(std::format(
+                        "The number of bytes ({}) is not a multiple of the size of a value ({})",
+                        bytes.size(), serialized_size));
+            }
+            auto values = std::vector<T>(bytes.size() / serialized_size);
+            for (auto &value: values) { in(value).or_throw(); }
+            return values;
+        } else {
+            auto values = std::vector<T>();
+            while (in.position() < bytes.size()) {
+                T p;
+                in(p).or_throw();
+                values.push_back(std::move(p));
+            }
+            return values;
+        }
     }
 
     // We define it this way to make sure we never call this with something that does not
