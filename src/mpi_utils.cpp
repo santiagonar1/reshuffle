@@ -1,5 +1,7 @@
 #include "reshuffle/mpi_utils.hpp"
 
+#include <utility>
+
 namespace reshuffle::mpi {
     namespace internal {
         auto get_num_elements(const MPI_Status &status, const MPI_Datatype &datatype) -> int {
@@ -15,6 +17,34 @@ namespace reshuffle::mpi {
             return {status.MPI_SOURCE, status.MPI_TAG, get_num_elements(status, datatype)};
         }
     }// namespace internal
+
+    SendRequest::SendRequest(MPI_Request request, std::vector<std::byte> buffer)
+        : _buffer(std::move(buffer)), _request(request) {}
+
+    SendRequest::SendRequest(SendRequest &&other) noexcept
+        : _buffer(std::move(other._buffer)),
+          _request(std::exchange(other._request, MPI_REQUEST_NULL)) {}
+
+    auto SendRequest::operator=(SendRequest &&other) noexcept -> SendRequest & {
+        if (this != &other) {
+            wait();
+            _buffer = std::move(other._buffer);
+            _request = std::exchange(other._request, MPI_REQUEST_NULL);
+        }
+        return *this;
+    }
+
+    SendRequest::~SendRequest() { wait(); }
+
+    // MPI_Wait and MPI_Test return at once for MPI_REQUEST_NULL, and set the request to MPI_REQUEST_NULL once it
+    // completes
+    auto SendRequest::wait() -> void { MPI_Wait(&_request, MPI_STATUS_IGNORE); }
+
+    auto SendRequest::is_complete() -> bool {
+        auto flag = 0;
+        MPI_Test(&_request, &flag, MPI_STATUS_IGNORE);
+        return flag != 0;
+    }
 
     auto get_rank_id(const MPI_Comm &comm) -> std::expected<RankId, MPIError> {
         if (is_comm_null(comm)) { return std::unexpected(MPIError::COMM_IS_NULL); }

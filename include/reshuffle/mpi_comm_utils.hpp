@@ -26,15 +26,13 @@ namespace reshuffle::internal {
         return sources.size();
     }
 
-    // Sends that have been started but not completed. The serialized values (only used for types that need
-    // serialization and are not BulkCopyable) must outlive the requests, since MPI reads them until the sends complete: keep this object alive
-    // until wait() returns
+    // Sends that have been started but not completed. Keep this object alive until wait() returns (its destructor
+    // waits too, see mpi::SendRequest)
     struct PendingSends {
-        std::vector<std::vector<std::byte>> serialized_values;
-        std::vector<MPI_Request> requests;
+        std::vector<mpi::SendRequest> requests;
 
         auto wait() -> void {
-            MPI_Waitall(static_cast<int>(requests.size()), requests.data(), MPI_STATUSES_IGNORE);
+            for (auto &request: requests) { request.wait(); }
         }
     };
 
@@ -50,18 +48,7 @@ namespace reshuffle::internal {
         for (const auto &[rank, values]: values_per_rank) {
             const auto destiny = inter_communicator.get_inter_comm_rank(
                     rank, InterCommunicator::SelectCommunicator::FINAL_COMM);
-            const auto values_to_send = std::span{values};
-
-            if constexpr (concepts::MPIType<T> or concepts::BulkCopyable<T>) {
-                pending_sends.requests.emplace_back(mpi::async_send(values_to_send, destiny, comm));
-            } else {
-                // Moving the vector into serialized_values keeps its buffer where it is, so the pointer given to
-                // MPI stays valid
-                auto &bytes =
-                        pending_sends.serialized_values.emplace_back(serialize(values_to_send));
-                pending_sends.requests.emplace_back(
-                        mpi::async_send(std::span{bytes}, destiny, comm));
-            }
+            pending_sends.requests.push_back(mpi::async_send(std::span{values}, destiny, comm));
         }
 
         return pending_sends;

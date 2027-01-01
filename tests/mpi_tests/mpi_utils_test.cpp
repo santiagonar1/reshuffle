@@ -178,7 +178,7 @@ TEST(AsyncSend, CanBeUsedToSendValuesFromOneRankToAnother) {
 
     if (is_root(MPI_COMM_WORLD)) {
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
-        MPI_Wait(&request, MPI_STATUS_IGNORE);
+        request.wait();
     } else {
         MPI_Recv(values.data(), static_cast<int>(values.size()), MPI_INT, 0, 0, MPI_COMM_WORLD,
                  MPI_STATUS_IGNORE);
@@ -195,7 +195,7 @@ TEST(AsyncSend, CanBeUsedWithNonFundamentalDatatypes) {
 
     if (is_root(MPI_COMM_WORLD)) {
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
-        MPI_Wait(&request, MPI_STATUS_IGNORE);
+        request.wait();
     } else {
         MPI_Status status;
 
@@ -223,7 +223,7 @@ TEST(AsyncSend, SendsTheBytesOfBulkCopyableDataAsTheyAre) {
     if (is_root(MPI_COMM_WORLD)) {
         auto values = expected;
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
-        MPI_Wait(&request, MPI_STATUS_IGNORE);
+        request.wait();
     } else {
         MPI_Status status{};
         MPI_Probe(0, MPI_ANY_TAG, MPI_COMM_WORLD, &status);
@@ -233,6 +233,95 @@ TEST(AsyncSend, SendsTheBytesOfBulkCopyableDataAsTheyAre) {
         auto values = std::vector<PaddedData>(expected.size());
         MPI_Recv(values.data(), static_cast<int>(values.size() * sizeof(PaddedData)), MPI_BYTE, 0,
                  status.MPI_TAG, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+        EXPECT_THAT(values, Eq(expected));
+    }
+}
+
+// Both ranks send each other a message before receiving. A message this large is not buffered by MPI (rendezvous
+// protocol), so if async_send waited for its send to complete, both ranks would wait forever
+TEST(AsyncSend, DoesNotWaitForTheSendOfSerializedValuesToComplete) {
+    constexpr auto num_values = 100'000;
+    const auto rank = get_rank_id(MPI_COMM_WORLD).value();
+    const auto other_rank = 1 - rank;
+
+    auto values = std::vector<AggregateData>{};
+    values.reserve(num_values);
+    for (int i = 0; i < num_values; ++i) {
+        values.push_back(AggregateData{"value", (rank * num_values) + i});
+    }
+
+    auto request = async_send(std::span{values}, other_rank, MPI_COMM_WORLD);
+    const auto [source, received_values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+    request.wait();
+
+    EXPECT_THAT(source, Eq(other_rank));
+    ASSERT_THAT(received_values.size(), Eq(num_values));
+    EXPECT_THAT(received_values.front(), Eq(AggregateData{"value", other_rank * num_values}));
+    EXPECT_THAT(received_values.back(),
+                Eq(AggregateData{"value", (other_rank * num_values) + num_values - 1}));
+}
+
+// The serialized values belong to the request, so the values can be destroyed right after the call
+TEST(AsyncSend, LetsTheSerializedValuesBeDestroyedBeforeTheSendCompletes) {
+    const auto expected = std::vector{AggregateData{"one", 1}, AggregateData{"two", 2}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto request = [&expected] {
+            auto values = expected;
+            return async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        }();
+        request.wait();
+    } else {
+        const auto [source, values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(expected));
+    }
+}
+
+TEST(SendRequest, IsCompleteAfterWaiting) {
+    auto values = std::vector{AggregateData{"one", 1}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        request.wait();
+        EXPECT_TRUE(request.is_complete());
+    } else {
+        const auto _ = block_receive<AggregateData>(MPI_COMM_WORLD);
+    }
+}
+
+TEST(SendRequest, IsCompleteIfItHoldsNoSend) {
+    auto request = SendRequest{};
+    EXPECT_TRUE(request.is_complete());
+    request.wait();
+}
+
+TEST(SendRequest, WaitsForTheSendWhenDestroyed) {
+    const auto expected = std::vector{AggregateData{"one", 1}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        {
+            auto values = expected;
+            const auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        }
+    } else {
+        const auto [source, values] = block_receive<AggregateData>(MPI_COMM_WORLD);
+        EXPECT_THAT(values, Eq(expected));
+    }
+}
+
+TEST(SendRequest, KeepsTheSendWhenMoved) {
+    const auto expected = std::vector{AggregateData{"one", 1}, AggregateData{"two", 2}};
+
+    if (is_root(MPI_COMM_WORLD)) {
+        auto values = expected;
+        auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
+        auto moved_request = std::move(request);
+        // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved)
+        EXPECT_TRUE(request.is_complete());
+        moved_request.wait();
+        EXPECT_TRUE(moved_request.is_complete());
+    } else {
+        const auto [source, values] = block_receive<AggregateData>(MPI_COMM_WORLD);
         EXPECT_THAT(values, Eq(expected));
     }
 }
