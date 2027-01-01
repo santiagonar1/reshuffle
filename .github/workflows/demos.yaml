@@ -90,6 +90,14 @@ jobs:
         with:
           mpi: ${{ matrix.mpi }}
 
+      # setup-mpi limits Open MPI to TCP (btl=tcp,self in ~/.openmpi/mca-params.conf). On the runner, TCP between two
+      # ranks also goes over the docker0 bridge, whose connections Open MPI fails to match, and any message too large
+      # to go in one piece (above the eager limit) never arrives. Ranks on one node should use shared memory anyway.
+      # The environment variable takes precedence over the file
+      - name: Use shared memory between Open MPI ranks
+        if: matrix.mpi == 'openmpi'
+        run: echo "OMPI_MCA_btl=self,sm" >> "$GITHUB_ENV"
+
       - name: ${{ matrix.mpi }} version
         run: mpirun --version
 

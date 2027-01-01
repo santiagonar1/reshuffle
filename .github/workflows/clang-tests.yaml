@@ -89,6 +89,14 @@ jobs:
         with:
           mpi: ${{ matrix.mpi }}
 
+      # setup-mpi limits Open MPI to TCP (btl=tcp,self in ~/.openmpi/mca-params.conf). On the runner, TCP between two
+      # ranks also goes over the docker0 bridge, whose connections Open MPI fails to match, and any message too large
+      # to go in one piece (above the eager limit) never arrives. Ranks on one node should use shared memory anyway.
+      # The environment variable takes precedence over the file
+      - name: Use shared memory between Open MPI ranks
+        if: matrix.mpi == 'openmpi'
+        run: echo "OMPI_MCA_btl=self,sm" >> "$GITHUB_ENV"
+
       - name: ${{ matrix.mpi }} version
         run: mpirun --version
 
@@ -116,41 +124,6 @@ jobs:
 
       - name: Compile
         run: cmake --build --preset linux-clang-${{ matrix.build_type }}
-
-      # Temporary: finds out why the only large-message MPI test hangs with Open MPI on the runner. Runs the test binary
-      # directly under mpiexec with a timeout, so a hang never blocks the step, and the step itself never fails
-      - name: Diagnose Open MPI large-message hang
-        if: matrix.mpi == 'openmpi'
-        run: |
-          set +e +o pipefail
-          bin="$PWD/build/linux-clang-${{ matrix.build_type }}/tests/mpi_tests/reshuffle_mpi_tests.2cores"
-          filter="--gtest_filter=AsyncSend.DoesNotWaitForTheSendOfSerializedValuesToComplete"
-          sudo apt-get install -y -qq gdb > /dev/null
-          sudo sysctl -w kernel.yama.ptrace_scope=0
-          nproc; df -h /dev/shm
-
-          run_variant() {
-            echo "=== $1"; shift
-            timeout 20 env "$@" mpiexec -n 2 --oversubscribe "$bin" "$filter" --gtest_color=no 2>&1 \
-              | grep -vE "^\[(==========|----------)\]|^Note:" | head -n 150
-            echo "exit: ${PIPESTATUS[0]} (124 means it hung)"
-          }
-
-          echo "=== 1. Where each rank is stuck"
-          mpiexec -n 2 --oversubscribe "$bin" "$filter" --gtest_color=no > /dev/null 2>&1 &
-          launcher=$!
-          sleep 5
-          for pid in $(pgrep -f "^$bin"); do
-            echo "--- rank process $pid"
-            sudo gdb -batch -p "$pid" -ex "thread apply all bt" 2>&1 | grep -E "^(Thread|#)"
-          done
-          kill "$launcher"; sleep 1; pkill -9 -f "^$bin"
-
-          run_variant "2. Which transports are selected" OMPI_MCA_btl_base_verbose=100
-          run_variant "3. Shared memory only" OMPI_MCA_btl=self,sm
-          run_variant "4. TCP over loopback only" OMPI_MCA_btl=self,tcp OMPI_MCA_btl_tcp_if_include=lo
-
-          sudo sysctl -w kernel.yama.ptrace_scope=1
 
       - name: Run tests
         run: ctest --preset linux-clang-${{ matrix.build_type }}
