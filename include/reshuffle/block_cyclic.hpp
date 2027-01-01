@@ -37,6 +37,9 @@ namespace reshuffle::distribution {
         [[nodiscard]] auto clone() const -> std::unique_ptr<DataDistribution<N>> override;
 
     private:
+        [[nodiscard]] auto has_same_parameters(const DataDistribution<N> &other) const
+                -> bool override;
+
         const Dimensions<N> _num_global_values;
         const Dimensions<N> _block_sizes;
         const ProcessorGrid<N> _processor_grid;
@@ -88,6 +91,15 @@ namespace reshuffle::distribution {
     template<std::size_t N>
     auto BlockCyclic<N>::clone() const -> std::unique_ptr<DataDistribution<N>> {
         return std::make_unique<BlockCyclic>(*this);
+    }
+
+    template<std::size_t N>
+    auto BlockCyclic<N>::has_same_parameters(const DataDistribution<N> &other) const -> bool {
+        const auto *const other_block_cyclic = dynamic_cast<const BlockCyclic *>(&other);
+        return other_block_cyclic != nullptr and
+               _num_global_values == other_block_cyclic->_num_global_values and
+               _block_sizes == other_block_cyclic->_block_sizes and
+               _processor_grid == other_block_cyclic->_processor_grid;
     }
 
     namespace internal {

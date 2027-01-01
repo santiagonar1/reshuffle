@@ -56,6 +56,18 @@ TEST(BlockWise, CanBeCloned) {
     EXPECT_THAT(*clone, Eq(distribution));
 }
 
+TEST(BlockWise, IsEqualToABlockWiseWithTheSameParameters) {
+    EXPECT_TRUE((BlockWise{{100, 60}, ProcessorGrid{4, 3}} ==
+                 BlockWise{{100, 60}, ProcessorGrid{4, 3}}));
+}
+
+TEST(BlockWise, DiffersFromABlockWiseWithOtherParameters) {
+    const auto distribution = BlockWise{{100, 60}, ProcessorGrid{4, 3}};
+
+    EXPECT_FALSE((distribution == BlockWise{{100, 61}, ProcessorGrid{4, 3}}));
+    EXPECT_FALSE((distribution == BlockWise{{100, 60}, ProcessorGrid{3, 4}}));
+}
+
 TEST(CreateEvenlyBlocks, CreatesOneBlockPerProcessor) {
     constexpr auto num_values = 10;
     constexpr auto num_processors = 2;

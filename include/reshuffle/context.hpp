@@ -37,7 +37,8 @@ namespace reshuffle {
 
     template<std::size_t N>
     auto Context<N>::operator==(const Context &other) const -> bool {
-        return *_distribution == *other._distribution and _comm == other._comm;
+        // The communicators first: comparing them is cheap, comparing the distributions may not be
+        return _comm == other._comm and *_distribution == *other._distribution;
     }
 
     template<std::size_t N>
