@@ -73,6 +73,7 @@ if (PROJECT_IS_TOP_LEVEL)
 endif ()
 
 find_package(MPI REQUIRED MODULE)
+include(MpiLtoFlags)
 find_package(zpp_bits REQUIRED)
 
 message(STATUS "Found MPI_CXX_COMPILER: ${MPI_CXX_COMPILER}")
