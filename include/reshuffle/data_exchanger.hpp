@@ -7,7 +7,6 @@
 #include "grid_layout.hpp"
 #include "mpi_comm_utils.hpp"
 #include "multidimensional_block.hpp"
-#include "multidimensional_overlay.hpp"
 #include "rank_information.hpp"
 
 #include <array>
@@ -52,14 +51,15 @@ namespace reshuffle::internal {
             -> SendReceiveBlocks<N>;
 
     namespace detail {
-        template<std::size_t N, typename ToBlock>
-        [[nodiscard]] auto to_multidimensional_blocks(
-                const std::array<std::vector<BlockOverlay>, N> &overlays_per_dimension,
-                ToBlock to_block) -> std::vector<MultidimensionalBlock<N>> {
-            const auto overlays = get_cartesian_product(overlays_per_dimension);
-            auto blocks = std::vector<MultidimensionalBlock<N>>{};
+        // The blocks of the overlays, with the owner that get_owner picks (origin or target)
+        template<typename GetOwner>
+        [[nodiscard]] auto to_blocks(const std::vector<BlockOverlay> &overlays, GetOwner get_owner)
+                -> std::vector<Block> {
+            auto blocks = std::vector<Block>{};
             blocks.reserve(overlays.size());
-            for (const auto &overlay: overlays) { blocks.emplace_back(to_block(overlay)); }
+            for (const auto &overlay: overlays) {
+                blocks.emplace_back(overlay.interval, get_owner(overlay));
+            }
             return blocks;
         }
     }// namespace detail
@@ -76,39 +76,43 @@ namespace reshuffle::internal {
         // every dimension the owner of its 1D overlay is this rank's coordinate. So the overlays to send are the
         // cartesian product of, in each dimension, the overlays of the blocks this rank owns there. Each of these is
         // in the order of the grid, so the product is in the same order as the full one, filtered. The same for the
-        // overlays to receive, with the final grid
-        auto send_overlays = std::array<std::vector<BlockOverlay>, N>{};
-        auto receive_overlays = std::array<std::vector<BlockOverlay>, N>{};
+        // overlays to receive, with the final grid. The blocks are kept per dimension until the end: the owners of
+        // those to send are relative to the final grid, those of the blocks to receive to the initial grid
+        auto send_blocks = std::array<std::vector<Block>, N>{};
+        auto receive_blocks = std::array<std::vector<Block>, N>{};
         for (std::size_t dim = 0; dim < N; ++dim) {
             const auto &initial_blocks = initial_grid_layout.get_blocks()[dim];
             const auto &final_blocks = final_grid_layout.get_blocks()[dim];
             check_bounds(initial_blocks, final_blocks);
 
             // dim < N, so get_blocks_owned_by cannot fail here
-            send_overlays[dim] = get_blocks_overlay_of_origin(
+            const auto send_overlays = get_blocks_overlay_of_origin(
                     initial_grid_layout.get_blocks_owned_by(dim, rank_initial_grid[dim]).value(),
                     final_blocks);
-            receive_overlays[dim] = get_blocks_overlay_of_target(
+            const auto receive_overlays = get_blocks_overlay_of_target(
                     initial_blocks,
                     final_grid_layout.get_blocks_owned_by(dim, rank_final_grid[dim]).value());
-        }
 
-        // The owners in the send_blocks are relative to the final grid
-        auto send_blocks =
-                detail::to_multidimensional_blocks(send_overlays, [](const auto &overlay) {
-                    return get_multidimensional_block_target(overlay);
-                });
-        // The owners in the receive_blocks are relative to the initial grid
-        auto receive_blocks =
-                detail::to_multidimensional_blocks(receive_overlays, [](const auto &overlay) {
-                    return get_multidimensional_block_origin(overlay);
-                });
+            send_blocks[dim] = detail::to_blocks(
+                    send_overlays, [](const BlockOverlay &overlay) { return overlay.id_target; });
+            receive_blocks[dim] =
+                    detail::to_blocks(receive_overlays, [](const BlockOverlay &overlay) {
+                        return overlay.id_origin;
+                    });
+        }
 
         switch (interval_type) {
             case IntervalType::LOCAL:
-                return {make_contiguous(send_blocks), make_contiguous(receive_blocks)};
+                // The blocks of each dimension are disjoint and in order, so making each dimension contiguous and
+                // then taking the product gives the same as making the multidimensional blocks contiguous, without
+                // splitting them up again
+                for (std::size_t dim = 0; dim < N; ++dim) {
+                    send_blocks[dim] = make_contiguous(send_blocks[dim]);
+                    receive_blocks[dim] = make_contiguous(receive_blocks[dim]);
+                }
+                return {get_cartesian_product(send_blocks), get_cartesian_product(receive_blocks)};
             case IntervalType::GLOBAL:
-                return {std::move(send_blocks), std::move(receive_blocks)};
+                return {get_cartesian_product(send_blocks), get_cartesian_product(receive_blocks)};
         }
 
         throw std::runtime_error("Invalid interval type");
