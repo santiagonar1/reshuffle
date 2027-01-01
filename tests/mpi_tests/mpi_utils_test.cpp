@@ -316,8 +316,9 @@ TEST(SendRequest, KeepsTheSendWhenMoved) {
         auto values = expected;
         auto request = async_send(std::span{values}, 1, MPI_COMM_WORLD);
         auto moved_request = std::move(request);
-        // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved)
-        EXPECT_TRUE(request.is_complete());
+        // The moved-from state is what this checks: it holds no send anymore
+        // cppcheck-suppress accessMoved
+        EXPECT_TRUE(request.is_complete());// NOLINT(bugprone-use-after-move)
         moved_request.wait();
         EXPECT_TRUE(moved_request.is_complete());
     } else {
