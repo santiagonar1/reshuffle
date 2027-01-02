@@ -1,0 +1,136 @@
+name: Release
+
+# Creates a GitHub release for each pushed tag of the form vA.B.C (e.g., v0.1.0), after checking that:
+#   1. the tag matches the version in the project() call of the top-level CMakeLists.txt,
+#   2. the tagged commit is on main, and
+#   3. every other workflow passed on the push to main of that commit (waiting for those still running)
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    # Covers waiting for the other workflows, which run at the same time when the tag is pushed right after main
+    timeout-minutes: 180
+    permissions:
+      # Needed to create the release
+      contents: write
+      # Needed to read the runs of the other workflows
+      actions: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history and all branches, to check that the tagged commit is on main
+          fetch-depth: 0
+
+      - name: Check that the tag matches the CMake project version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The glob in the trigger is looser than a version (e.g., it matches v1.2.3abc): check the exact form here
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' is not of the form vA.B.C"
+            exit 1
+          fi
+          tag_version="${TAG#v}"
+
+          # Expects the project() call on one line, as in: project(reshuffle VERSION 0.1.0)
+          cmake_versions=$(sed -nE 's/^[[:space:]]*project\([[:space:]]*reshuffle[[:space:]]+VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*\).*$/\1/p' CMakeLists.txt)
+          if [[ $(printf '%s\n' "$cmake_versions" | grep -c .) -ne 1 ]]; then
+            echo "::error file=CMakeLists.txt::Expected exactly one 'project(reshuffle VERSION A.B.C)' line, found: '$cmake_versions'"
+            exit 1
+          fi
+
+          if [[ "$tag_version" != "$cmake_versions" ]]; then
+            echo "::error file=CMakeLists.txt::Tag $TAG does not match the CMake project version $cmake_versions"
+            exit 1
+          fi
+          echo "Tag $TAG matches the CMake project version $cmake_versions"
+
+      - name: Check that the tagged commit is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          commit=$(git rev-parse "$TAG^{commit}")
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::Tag $TAG points to $commit, which is not on main"
+            exit 1
+          fi
+          echo "Tag $TAG points to $commit, which is on main"
+
+      - name: Check that the other workflows passed on the tagged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          commit=$(git rev-parse "$TAG^{commit}")
+
+          # Every workflow but this one. They all run on pushes to main, so a run is expected for each. If a new
+          # workflow does not, exclude it here
+          required=()
+          for file in .github/workflows/*.yml .github/workflows/*.yaml; do
+            name="${file##*/}"
+            [[ -f "$file" && "$name" != release.yml ]] && required+=("$name")
+          done
+          echo "Required workflows: ${required[*]}"
+
+          # A run may not have started yet if the tag was pushed right after main. After this grace period, a missing
+          # run means that none will come, e.g., for a commit that was not the last one of its push
+          missing_deadline=$((SECONDS + 600))
+          while true; do
+            # Newest first, as path, status, conclusion and URL of each run
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$commit&event=push&per_page=100" \
+                --jq '.workflow_runs[] | [.path, .status, (.conclusion // ""), .html_url] | @tsv')
+
+            pending=() failed=() missing=()
+            for workflow in "${required[@]}"; do
+              # The newest run of the workflow, so that a successful re-run counts
+              run=$(awk -F'\t' -v workflow="$workflow" '{ name = $1; sub(/.*\//, "", name) } name == workflow { print; exit }' <<< "$runs")
+              if [[ -z "$run" ]]; then
+                missing+=("$workflow")
+                continue
+              fi
+              IFS=$'\t' read -r _ status conclusion url <<< "$run"
+              if [[ "$status" != completed ]]; then
+                pending+=("$workflow")
+              elif [[ "$conclusion" != success ]]; then
+                failed+=("$workflow ($conclusion): $url")
+              fi
+            done
+
+            if (( ${#failed[@]} > 0 )); then
+              for failure in "${failed[@]}"; do
+                echo "::error::Workflow did not pass on $commit: $failure"
+              done
+              exit 1
+            fi
+            if (( ${#missing[@]} > 0 && SECONDS > missing_deadline )); then
+              echo "::error::No push run on $commit of: ${missing[*]}. Was the commit the last one of its push to main?"
+              exit 1
+            fi
+            if (( ${#pending[@]} == 0 && ${#missing[@]} == 0 )); then
+              echo "All required workflows passed on $commit"
+              break
+            fi
+
+            echo "Waiting for running: ${pending[*]:-none}; not started: ${missing[*]:-none}"
+            sleep 60
+          done
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
