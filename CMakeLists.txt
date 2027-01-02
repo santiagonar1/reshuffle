@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(reshuffle VERSION 0.0.1)
+project(reshuffle VERSION 0.1.0)
 
 # Minimum compiler versions. Keep in sync with the requirements in the README
 set(RESHUFFLE_MIN_GCC_VERSION 15)
